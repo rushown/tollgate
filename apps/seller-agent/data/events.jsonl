@@ -1,0 +1,8 @@
+{"ts":"2026-11-25T13:03:40.687Z","kind":"terms","agent":"seller","termsId":"0x06d02ad1af1800138e934bfd44a5b5c46c5ef51aa66ffa779b1de72eb678cc31","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:03:42.018Z","kind":"delivered","agent":"seller","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:03:43.086Z","kind":"terms","agent":"seller","termsId":"0xbf7ebac1c29bf50cfc4d96326a99f3b49c4a6e56451524952b587c4362bb6652","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:03:43.379Z","kind":"delivered","agent":"seller","resource":"rwa/top"}
+{"ts":"2026-11-25T13:04:56.862Z","kind":"terms","agent":"seller","termsId":"0x62ca018b546d09fe4b33214d7455a1f35b2c7b98318f9c6f2d9c694000ff1ca1","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:04:57.154Z","kind":"delivered","agent":"seller","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:04:59.393Z","kind":"terms","agent":"seller","termsId":"0x0080a34c4cab0fc1ffa451cbb15a0522410e9dd7bc9bd9fb7aa32e753171b30c","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:04:59.677Z","kind":"delivered","agent":"seller","resource":"rwa/top"}

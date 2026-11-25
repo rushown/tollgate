@@ -1,0 +1,43 @@
+{
+  "day": "2026-11-25",
+  "spentToday": "200000",
+  "seenTerms": [
+    "0x06d02ad1af1800138e934bfd44a5b5c46c5ef51aa66ffa779b1de72eb678cc31",
+    "0xbf7ebac1c29bf50cfc4d96326a99f3b49c4a6e56451524952b587c4362bb6652",
+    "0x62ca018b546d09fe4b33214d7455a1f35b2c7b98318f9c6f2d9c694000ff1ca1",
+    "0x0080a34c4cab0fc1ffa451cbb15a0522410e9dd7bc9bd9fb7aa32e753171b30c"
+  ],
+  "paused": false,
+  "maxPerTx": "",
+  "maxPerDay": "",
+  "purchases": [
+    {
+      "at": "2026-11-25T13:03:42.114Z",
+      "resource": "rwa/discounts",
+      "amount": "0.05",
+      "paymentId": "mock_p_9e1c5bbd73f0956d",
+      "txHash": "0xff5a1778a383274d98dd706d95caa8b21f02d4b7c7ae52adc305fca74691bd56"
+    },
+    {
+      "at": "2026-11-25T13:03:43.386Z",
+      "resource": "rwa/top",
+      "amount": "0.05",
+      "paymentId": "mock_p_866cd10c06d8219d",
+      "txHash": "0x3353bfd2306784724518134d806ce118a7576dae588a5d94c141496eaf281043"
+    },
+    {
+      "at": "2026-11-25T13:04:57.159Z",
+      "resource": "rwa/discounts",
+      "amount": "0.05",
+      "paymentId": "mock_p_759251fd184ba273",
+      "txHash": "0x68c5577cf99ce72eaec812f664f2bd0ddaaca92a2a2daba67ac1189bb5b4a5df"
+    },
+    {
+      "at": "2026-11-25T13:04:59.684Z",
+      "resource": "rwa/top",
+      "amount": "0.05",
+      "paymentId": "mock_p_27b2f50aa3a998d9",
+      "txHash": "0xfa9b1228f31f199d2c64c03410cd247bf3b0ba64371c00045913ee7e676f7c4d"
+    }
+  ]
+}

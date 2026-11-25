@@ -1,0 +1,30 @@
+{"ts":"2026-11-25T13:03:40.405Z","kind":"request","agent":"buyer","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:03:40.716Z","kind":"terms","agent":"buyer","termsId":"0x06d02ad1af1800138e934bfd44a5b5c46c5ef51aa66ffa779b1de72eb678cc31","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:03:41.829Z","kind":"policy","agent":"buyer","ok":true}
+{"ts":"2026-11-25T13:03:41.831Z","kind":"decision","agent":"buyer","buy":true,"rationale":"rules mode: policy passed"}
+{"ts":"2026-11-25T13:03:41.891Z","kind":"mandate","agent":"buyer","mandateId":"mock_cm_bbbae32a4ae99d56"}
+{"ts":"2026-11-25T13:03:42.009Z","kind":"settled","agent":"buyer","paymentId":"mock_p_9e1c5bbd73f0956d","txHash":"0xff5a1778a383274d98dd706d95caa8b21f02d4b7c7ae52adc305fca74691bd56"}
+{"ts":"2026-11-25T13:03:42.115Z","kind":"delivered","agent":"buyer","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:03:43.020Z","kind":"request","agent":"buyer","resource":"rwa/top"}
+{"ts":"2026-11-25T13:03:43.110Z","kind":"terms","agent":"buyer","termsId":"0xbf7ebac1c29bf50cfc4d96326a99f3b49c4a6e56451524952b587c4362bb6652","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:03:43.286Z","kind":"policy","agent":"buyer","ok":true}
+{"ts":"2026-11-25T13:03:43.289Z","kind":"decision","agent":"buyer","buy":true,"rationale":"rules mode: policy passed"}
+{"ts":"2026-11-25T13:03:43.324Z","kind":"mandate","agent":"buyer","mandateId":"mock_cm_aeae5aaf081de2b8"}
+{"ts":"2026-11-25T13:03:43.376Z","kind":"settled","agent":"buyer","paymentId":"mock_p_866cd10c06d8219d","txHash":"0x3353bfd2306784724518134d806ce118a7576dae588a5d94c141496eaf281043"}
+{"ts":"2026-11-25T13:03:43.387Z","kind":"delivered","agent":"buyer","resource":"rwa/top"}
+{"ts":"2026-11-25T13:04:56.850Z","kind":"request","agent":"buyer","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:04:56.868Z","kind":"terms","agent":"buyer","termsId":"0x62ca018b546d09fe4b33214d7455a1f35b2c7b98318f9c6f2d9c694000ff1ca1","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:04:57.120Z","kind":"policy","agent":"buyer","ok":true}
+{"ts":"2026-11-25T13:04:57.121Z","kind":"decision","agent":"buyer","buy":true,"rationale":"rules mode: policy passed"}
+{"ts":"2026-11-25T13:04:57.127Z","kind":"mandate","agent":"buyer","mandateId":"mock_cm_eacae1179b17f988"}
+{"ts":"2026-11-25T13:04:57.152Z","kind":"settled","agent":"buyer","paymentId":"mock_p_759251fd184ba273","txHash":"0x68c5577cf99ce72eaec812f664f2bd0ddaaca92a2a2daba67ac1189bb5b4a5df"}
+{"ts":"2026-11-25T13:04:57.160Z","kind":"delivered","agent":"buyer","resource":"rwa/discounts"}
+{"ts":"2026-11-25T13:04:59.386Z","kind":"request","agent":"buyer","resource":"rwa/top"}
+{"ts":"2026-11-25T13:04:59.396Z","kind":"terms","agent":"buyer","termsId":"0x0080a34c4cab0fc1ffa451cbb15a0522410e9dd7bc9bd9fb7aa32e753171b30c","amount":"50000","payTo":"0xb5A725E63d02B159B481D05DF8e99F0c993E895F"}
+{"ts":"2026-11-25T13:04:59.651Z","kind":"policy","agent":"buyer","ok":true}
+{"ts":"2026-11-25T13:04:59.651Z","kind":"decision","agent":"buyer","buy":true,"rationale":"rules mode: policy passed"}
+{"ts":"2026-11-25T13:04:59.658Z","kind":"mandate","agent":"buyer","mandateId":"mock_cm_cab6c28a16a41a19"}
+{"ts":"2026-11-25T13:04:59.675Z","kind":"settled","agent":"buyer","paymentId":"mock_p_27b2f50aa3a998d9","txHash":"0xfa9b1228f31f199d2c64c03410cd247bf3b0ba64371c00045913ee7e676f7c4d"}
+{"ts":"2026-11-25T13:04:59.684Z","kind":"delivered","agent":"buyer","resource":"rwa/top"}
+{"ts":"2026-11-25T13:05:02.752Z","kind":"request","agent":"buyer","resource":"rwa/overview"}
+{"ts":"2026-11-25T13:05:02.752Z","kind":"policy","agent":"buyer","ok":false,"reason":"agent is paused by owner"}

@@ -33,7 +33,7 @@ export function createBuyer(cfg: BuyerConfig) {
     rollDay(st);
     const l = limits(); const s = st.get();
     return {
-      wallet: account.address, network: cfg.NETWORK, chainId: cfg.HSK_CHAIN_ID, payChainId: cfg.PAY_CHAIN_ID, hsp: cfg.HSP_MODE,
+      wallet: account.address, network: cfg.NETWORK, chainId: cfg.HSK_CHAIN_ID, payChainId: cfg.PAY_CHAIN_ID, hsp: cfg.HSP_MODE, decimals: cfg.ASSET_DECIMALS,
       paused: s.paused, spentToday: human(BigInt(s.spentToday)),
       maxPerTx: human(l.maxPerTx), maxPerDay: human(l.maxPerDay),
       hardCeilings: { maxPerTx: cfg.BUYER_MAX_PER_TX, maxPerDay: cfg.BUYER_MAX_PER_DAY },
@@ -66,10 +66,13 @@ export function createBuyer(cfg: BuyerConfig) {
 
   async function buyOnce(sellerOrigin: string, resource: string, goal: string) {
     rollDay(st);
-    if (st.get().paused) return { refused: "agent is paused by owner" };
     if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(resource)) return { refused: "bad resource id" };
     const url = `${sellerOrigin}/api/${resource}`;
     await emit({ kind: "request", agent: AGENT, resource });
+    if (st.get().paused) {
+      await emit({ kind: "policy", agent: AGENT, ok: false, reason: "agent is paused by owner" });
+      return { refused: "agent is paused by owner" };
+    }
 
     const first = await fetchJson(url);
     if (first.status === 200) return first.body;
