@@ -1,7 +1,7 @@
 import { privateKeyToAccount } from "viem/accounts";
 import type { Hex } from "viem";
 import { SignedTerms, verifyTerms, toUnits, fromUnits, emit, assertAuthorizationMatches, explorerTx, type BuyerConfig } from "@tollgate/shared";
-import { SellerHspProxy } from "@tollgate/hsp";
+import { SellerHspProxy, AgenticHsp, type HspClient } from "@tollgate/hsp";
 import { checkPolicy, type Policy } from "./policy.js";
 import { decide } from "./decide.js";
 import { Chain } from "./onchain.js";
@@ -12,6 +12,11 @@ const AGENT = "buyer";
 export function createBuyer(cfg: BuyerConfig) {
   const account = privateKeyToAccount(cfg.BUYER_PRIVATE_KEY); // never logged
   const chain = new Chain(account, cfg.HSK_CHAIN_ID, cfg.HSK_RPC_URL, (cfg.SPEND_POLICY_ADDRESS || undefined) as `0x${string}` | undefined);
+  // Payment may settle on another chain than the policy contract (HSP Agentic Payment QA runs on testnets like Base Sepolia).
+  const payChain = cfg.PAY_CHAIN_ID === cfg.HSK_CHAIN_ID ? chain : new Chain(account, cfg.PAY_CHAIN_ID, cfg.PAY_RPC_URL);
+  const agentic = cfg.HSP_MODE === "agentic"
+    ? new AgenticHsp({ url: cfg.HSP_MCP_URL, merchantName: cfg.HSP_MERCHANT_NAME, decimals: cfg.ASSET_DECIMALS, settleAt: cfg.HSP_SETTLE_AT })
+    : undefined;
   const st = openState(cfg.DATA_DIR);
   const ceilTx = toUnits(cfg.BUYER_MAX_PER_TX, cfg.ASSET_DECIMALS);
   const ceilDay = toUnits(cfg.BUYER_MAX_PER_DAY, cfg.ASSET_DECIMALS);
@@ -28,7 +33,7 @@ export function createBuyer(cfg: BuyerConfig) {
     rollDay(st);
     const l = limits(); const s = st.get();
     return {
-      wallet: account.address, network: cfg.NETWORK, chainId: cfg.HSK_CHAIN_ID, hsp: cfg.HSP_MODE,
+      wallet: account.address, network: cfg.NETWORK, chainId: cfg.HSK_CHAIN_ID, payChainId: cfg.PAY_CHAIN_ID, hsp: cfg.HSP_MODE,
       paused: s.paused, spentToday: human(BigInt(s.spentToday)),
       maxPerTx: human(l.maxPerTx), maxPerDay: human(l.maxPerDay),
       hardCeilings: { maxPerTx: cfg.BUYER_MAX_PER_TX, maxPerDay: cfg.BUYER_MAX_PER_DAY },
@@ -79,7 +84,7 @@ export function createBuyer(cfg: BuyerConfig) {
     const l = limits();
     const policy: Policy = {
       allowedSellers: cfg.BUYER_ALLOWED_SELLERS, allowedPayTo: cfg.BUYER_ALLOWED_PAYTO.map((a: string) => a.toLowerCase()),
-      allowedAsset: cfg.SETTLEMENT_ASSET.toLowerCase(), chainId: cfg.HSK_CHAIN_ID, maxPerTx: l.maxPerTx, maxPerDay: l.maxPerDay,
+      allowedAsset: cfg.SETTLEMENT_ASSET.toLowerCase(), chainId: cfg.PAY_CHAIN_ID, maxPerTx: l.maxPerTx, maxPerDay: l.maxPerDay,
     };
     let reason = checkPolicy(signed, sellerOrigin, policy,
       { day: st.get().day, spent: BigInt(st.get().spentToday), seenTerms: new Set(st.get().seenTerms) }, await verifyTerms(signed));
@@ -100,32 +105,34 @@ export function createBuyer(cfg: BuyerConfig) {
     st.update((s) => { s.spentToday = (BigInt(s.spentToday) + BigInt(t.amount)).toString(); s.seenTerms.push(t.termsId); });
 
     // 4) HSP: mandate -> verify what we're asked to sign -> sign -> execute.
-    const hsp = new SellerHspProxy(`${sellerOrigin}/hsp`, cfg.HSP_MODE); // derived from allowlisted origin, not from the response
+    // agentic: we (the payment agent) talk to HSP's official server directly; otherwise via the seller's merchant proxy,
+    // derived from the allowlisted origin, never from the response.
+    const hsp: HspClient = agentic ?? new SellerHspProxy(`${sellerOrigin}/hsp`, cfg.HSP_MODE as "mock" | "live");
     const mandate = await hsp.createMandate(t, account.address);
-    assertAuthorizationMatches(mandate.typedData, t, account.address);
+    assertAuthorizationMatches(mandate.typedData, t, account.address, undefined, agentic ? cfg.BUYER_MAX_FEE_BPS : 0);
     await emit({ kind: "mandate", agent: AGENT, mandateId: mandate.mandateId });
     const signature = await account.signTypedData(mandate.typedData as any) as Hex;
     let rec = await hsp.executeMandate(mandate.mandateId, signature);
-    for (let i = 0; rec.status === "pending" && i < 45; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      rec = await hsp.getPayment(rec.paymentId).catch(() => rec);
+    for (let i = 0; rec.status === "pending" && i < (agentic ? 90 : 45); i++) {
+      await new Promise((r) => setTimeout(r, agentic ? 3000 : 2000));
+      rec = await (agentic ? agentic.getPayment(rec.paymentId, t) : hsp.getPayment(rec.paymentId)).catch(() => rec);
     }
     if (rec.status !== "settled") throw new Error(`payment ${rec.status}`);
 
     // 5) Don't take anyone's word for it: verify the transfer on-chain (live mode).
-    if (cfg.HSP_MODE === "live") {
+    if (cfg.HSP_MODE !== "mock") {
       if (!rec.txHash) throw new Error("settled without tx hash");
-      await chain.verifyTransfer(rec.txHash, t, account.address);
+      await payChain.verifyTransfer(rec.txHash, t, account.address);
     }
     await emit({ kind: "settled", agent: AGENT, paymentId: rec.paymentId, txHash: rec.txHash });
-    const recordTx = cfg.HSP_MODE === "live" ? await chain.recordSpend(t, rec.paymentId).catch((e) => { void emit({ kind: "error", agent: AGENT, message: `recordSpend: ${e.message}` }); return undefined; }) : undefined;
+    const recordTx = cfg.HSP_MODE !== "mock" ? await chain.recordSpend(t, rec.paymentId).catch((e) => { void emit({ kind: "error", agent: AGENT, message: `recordSpend: ${e.message}` }); return undefined; }) : undefined;
 
     // 6) Redeem.
     const paid = await fetchJson(url, { "x-payment-id": rec.paymentId, "x-terms-id": t.termsId });
     if (paid.status !== 200) throw new Error(`seller rejected payment: ${paid.body?.error}`);
     st.update((s) => { s.purchases.push({ at: new Date().toISOString(), resource, amount: human(BigInt(t.amount)), paymentId: rec.paymentId, txHash: rec.txHash, recordTx }); });
     await emit({ kind: "delivered", agent: AGENT, resource });
-    return { ...paid.body, explorer: rec.txHash && cfg.HSP_MODE === "live" ? explorerTx(cfg.HSK_CHAIN_ID, rec.txHash) : undefined };
+    return { ...paid.body, explorer: rec.txHash && cfg.HSP_MODE !== "mock" ? explorerTx(cfg.PAY_CHAIN_ID, rec.txHash) : undefined, policyTx: recordTx ? explorerTx(cfg.HSK_CHAIN_ID, recordTx) : undefined };
   }
 
   function buy(sellerOrigin: string, resource: string, goal: string) {

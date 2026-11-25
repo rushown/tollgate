@@ -1,4 +1,24 @@
-# HSP integration notes (live mode)
+# HSP integration notes
+
+## Default path: HSP Agentic Payment (`HSP_MODE=agentic`, `packages/hsp/src/agentic.ts`)
+
+HashKey's official server for hackathon teams: `https://mcp-qa.hashkeymerchant.com/` (MCP over HTTP, testnets,
+**IP allowlist** via the "HSP Agentic Payment — QA Access Request" sheet). HSP holds the merchant keys; the buyer
+(payment agent) signs an EIP-3009 authorization and HSP's Gateway broadcasts it (payer needs no gas).
+
+Flow: `create_order` → `get_order` (must match our order: pay_to, token, chain, payment_request_id) →
+`prepare_payment` → buyer checks the typed data (recipient, token, chain, payer, amount ≤ price + `BUYER_MAX_FEE_BPS`,
+validity) and that the x402 payload carries the same authorization → sign → `finalize_payment` → `submit_payment`
+(once, never resent) → `query_payment`. The seller then checks with `query_payment` itself that the payment is for
+*its* terms (`payment_request_id` = `TG-` + termsId), checks the USDC `Transfer` on-chain, and refuses a reused tx.
+
+Tool names and reply shapes follow real replies from the live server published by another team
+(swiftbotlabs/hsk-meter `hsp_qa/fixtures`); argument names are mapped onto the live `tools/list` schema at runtime.
+Payments settle in **Base Sepolia USDC** (`0x036CbD53…CF7e`, domain "USDC"/"2"): HashKey testnet USDC isn't
+obtainable. The AgentSpendPolicy contract stays on HSK Chain.
+
+## Alternative: merchant REST API (`HSP_MODE=live`)
+
 
 Source of truth: the official HashKey Merchant docs, <https://hashkey-merchant.github.io/en/index.html>
 (the Markdown sources are in the public repo `hashkey-merchant/hashkey-merchant.github.io`, `docs/en/*.md`).

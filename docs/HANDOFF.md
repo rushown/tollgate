@@ -20,7 +20,16 @@ Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
 - **Backup demo video**: `media/tollgate-demo.mp4` (65 s, mock mode, captions; not committed, upload it directly).
 - HSP QA gateway answers this machine with **HTTP 403 (Cloudflare)**: ask HashKey to allowlist your IP.
 
-## 1. HSP merchant access (start NOW: it takes the longest)
+## 0. Current setup (Nov 25 evening)
+
+- `.env` is in **`HSP_MODE=agentic`**: payments via HashKey's official HSP Agentic Payment server, settled in Base
+  Sepolia USDC; spending policy on HSK testnet. `.env.mock` = the old mock-mode config (for demos without network).
+- Buyer funded: 20 USDC on Base Sepolia, 0.1 HSK on HSK testnet.
+- IP `103.167.186.28` submitted on the QA Access sheet; waiting for allowlisting (server answers 403 until then).
+- When allowlisted: `npm run seller`, `npm run buyer`, then `npm run buyer:cli -- rwa/discounts "find discounts"`.
+  The result has `explorer` (Base Sepolia USDC transfer) and `policyTx` (HSK Chain recordSpend). Put both in SUBMISSION.md.
+
+## 1. (Only if NOT using the official server) HSP merchant access
 
 1. Register as a merchant (HashFans HSP page / hackathon organisers). They need the PEM in `merchant_public_key.pem`,
    an org name, an admin email, and chain/token rows: `hashkey-testnet 133 USDC 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6`

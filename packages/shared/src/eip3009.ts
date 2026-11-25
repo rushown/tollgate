@@ -40,7 +40,7 @@ export function buildAuthorization(terms: PaymentTerms, from: Address, nonce: He
 const eq = (a: unknown, b: string) => typeof a === "string" && a.toLowerCase() === b.toLowerCase();
 
 /** Throws unless the typed data moves exactly `terms.amount` of `terms.asset` from `payer` to `terms.payTo`. */
-export function assertAuthorizationMatches(td: TypedDataEnvelope, terms: PaymentTerms, payer: string, nowSec = Math.floor(Date.now() / 1000)): void {
+export function assertAuthorizationMatches(td: TypedDataEnvelope, terms: PaymentTerms, payer: string, nowSec = Math.floor(Date.now() / 1000), maxFeeBps = 0): void {
   const fail = (m: string) => { throw new Error(`refusing to sign: ${m}`); };
   if (td.primaryType !== "TransferWithAuthorization") fail(`unexpected primaryType ${td.primaryType}`);
   const fields = (td.types.TransferWithAuthorization ?? []).map((f) => `${f.name}:${f.type}`).join(",");
@@ -51,8 +51,12 @@ export function assertAuthorizationMatches(td: TypedDataEnvelope, terms: Payment
   const m = td.message;
   if (!eq(m.from, payer)) fail("from is not our wallet");
   if (!eq(m.to, terms.payTo)) fail("recipient mismatch");
-  if (String(m.value) !== terms.amount) fail("amount mismatch");
+  // HSP converts the USD price at a live rate, so it may ask for slightly more than the quoted amount: allow at most
+  // maxFeeBps above it, never less than the price.
+  let value: bigint; try { value = BigInt(String(m.value)); } catch { return fail("bad amount"); }
+  const price = BigInt(terms.amount);
+  if (value < price || value > price + (price * BigInt(maxFeeBps)) / 10_000n) fail("amount mismatch");
   const validBefore = Number(m.validBefore);
-  if (!(validBefore > nowSec) || validBefore > nowSec + 3600) fail("validity window unreasonable");
+  if (!(validBefore > nowSec) || validBefore > nowSec + 3600 + 300) fail("validity window unreasonable");
   if (typeof m.nonce !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(m.nonce)) fail("bad nonce");
 }

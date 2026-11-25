@@ -32,7 +32,7 @@ export interface PaymentRecord {
 }
 
 export interface HspClient {
-  readonly mode: "mock" | "live";
+  readonly mode: "mock" | "live" | "agentic";
   createMandate(terms: PaymentTerms, payer: string): Promise<PaymentMandate>;
   executeMandate(mandateId: string, signature: Hex): Promise<PaymentRecord>;
   getPayment(paymentId: string): Promise<PaymentRecord>;

@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
-import { loadEnv, SellerEnv, signTerms, toUnits, emit, JsonStore, PaymentTerms, canonicalTerms, type SignedTerms } from "@tollgate/shared";
-import { createMerchantHsp, verifyHspWebhook, mapHspPayment, type PaymentRecord } from "@tollgate/hsp";
+import { loadEnv, SellerEnv, signTerms, toUnits, emit, JsonStore, PaymentTerms, canonicalTerms, verifyTransferOnChain, type SignedTerms } from "@tollgate/shared";
+import { createMerchantHsp, verifyHspWebhook, mapHspPayment, AgenticHsp, splitPaymentId, prIdFor, type PaymentRecord } from "@tollgate/hsp";
 import { checkPayment } from "./verify.js";
 import { catalog } from "./service.js";
 
@@ -16,7 +16,7 @@ const CATALOG = catalog(cfg.RWA_LENS_URL);
 // Persistent state: survives restarts, so payments can't be redeemed twice.
 const store = new JsonStore(`${cfg.DATA_DIR}/seller-state.json`, {
   issued: {} as Record<string, PaymentTerms>,        // termsId -> terms we issued
-  consumed: [] as string[],                          // paymentIds already redeemed
+  consumed: [] as string[],                          // paymentIds (and tx hashes) already redeemed
   webhookPayments: {} as Record<string, PaymentRecord>, // live mode: settlement truth from signed webhooks
   mandateTerms: {} as Record<string, string>,        // mandateId -> termsId
 });
@@ -42,7 +42,7 @@ app.use("*", async (c, next) => {
   await next();
 });
 
-app.get("/health", (c) => c.json({ ok: true, hsp: hsp.mode, chainId: cfg.HSK_CHAIN_ID }));
+app.get("/health", (c) => c.json({ ok: true, hsp: hsp.mode, chainId: cfg.HSK_CHAIN_ID, payChainId: cfg.PAY_CHAIN_ID }));
 app.get("/catalog", (c) => c.json(Object.entries(CATALOG).map(([id, v]) => ({ id, description: v.description, price: cfg.SELLER_PRICE, asset: cfg.SETTLEMENT_ASSET }))));
 
 app.get("/api/:ns/:name", async (c) => {
@@ -59,7 +59,7 @@ app.get("/api/:ns/:name", async (c) => {
       version: 1, termsId: "0x" + randomBytes(32).toString("hex"),
       seller: origin, resource, payTo: cfg.SELLER_PAYTO, asset: cfg.SETTLEMENT_ASSET,
       amount: toUnits(cfg.SELLER_PRICE, cfg.ASSET_DECIMALS).toString(),
-      chainId: cfg.HSK_CHAIN_ID, expiresAt: Math.floor(Date.now() / 1000) + TERMS_TTL_SEC,
+      chainId: cfg.PAY_CHAIN_ID, expiresAt: Math.floor(Date.now() / 1000) + TERMS_TTL_SEC,
     };
     store.update((s) => { s.issued[terms.termsId] = terms; });
     const signed: SignedTerms = await signTerms(terms, cfg.SELLER_PRIVATE_KEY);
@@ -73,11 +73,24 @@ app.get("/api/:ns/:name", async (c) => {
   if (store.get().consumed.includes(paymentId)) return c.json({ error: "payment already used" }, 409);
 
   let record: PaymentRecord;
-  try { record = await hsp.getPayment(paymentId); } catch { return c.json({ error: "payment not found" }, 402); }
+  if (hsp instanceof AgenticHsp) {
+    // Payment agent paid through HSP's official server: the payment must be for THESE terms, HSP must report it
+    // settled to us, and the token transfer must be on-chain. We never take the buyer's word for any of it.
+    let ids; try { ids = splitPaymentId(paymentId); } catch { return c.json({ error: "payment not found" }, 402); }
+    if (ids.prId !== prIdFor(termsId)) return c.json({ error: "payment is for different terms" }, 402);
+    try { record = await hsp.getPayment(paymentId, terms); } catch { return c.json({ error: "payment not found" }, 402); }
+    if (record.status === "settled") {
+      if (!record.txHash || store.get().consumed.includes(record.txHash.toLowerCase())) return c.json({ error: "payment already used" }, 409);
+      try { await verifyTransferOnChain(cfg.PAY_CHAIN_ID, cfg.PAY_RPC_URL, record.txHash, terms); }
+      catch (e) { return c.json({ error: `on-chain check failed: ${(e as Error).message}` }, 402); }
+    }
+  } else {
+    try { record = await hsp.getPayment(paymentId); } catch { return c.json({ error: "payment not found" }, 402); }
+  }
   const problem = checkPayment(record, terms);
   if (problem) return c.json({ error: problem }, 402);
 
-  store.update((s) => { s.consumed.push(paymentId); delete s.issued[termsId]; });
+  store.update((s) => { s.consumed.push(paymentId); if (record.txHash) s.consumed.push(record.txHash.toLowerCase()); delete s.issued[termsId]; });
   await emit({ kind: "delivered", agent: AGENT, resource });
   return c.json({ resource, paymentId, txHash: record.txHash, data: await item.run() });
 });

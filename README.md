@@ -45,7 +45,7 @@ npm run buyer                            # :8788 dashboard + chat → open http:
 npm run buyer:cli -- rwa/discounts "find arbitrage leads"   # one-shot purchase
 ```
 
-`npm run check` runs typecheck, 43 TS tests, 10 Foundry tests (including a fuzz test) and `npm audit`.
+`npm run check` runs typecheck, 50 TS tests, 10 Foundry tests (including a fuzz test) and `npm audit`.
 `scripts/smoke.sh` runs the full flow end to end, including the attacks below.
 
 ## What the smoke test proves
