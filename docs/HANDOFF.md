@@ -35,7 +35,12 @@ Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
   and to your deployer wallet.
 - Test USDC to the buyer (see step 1.2a). Check: `cast call 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6 "balanceOf(address)(uint256)" 0x67066fdc94718121c8A84d4a83016fA146055240 --rpc-url https://testnet.hsk.xyz`
 
-## 3. Deploy AgentSpendPolicy to testnet
+## 3. Deploy AgentSpendPolicy to testnet: DONE (Nov 25)
+
+Deployed + configured on HSK testnet (chain 133) at
+[`0x0f28C2116e2df76f017C9319752D1C2F10b18aC7`](https://testnet-explorer.hsk.xyz/address/0x0f28C2116e2df76f017C9319752D1C2F10b18aC7)
+(deploy tx `0x42a071e4…7f7f5`). Owner = deployer; buyer limits 0.10/tx, 1.00/day; payee = seller.
+`SPEND_POLICY_ADDRESS` is already in `.env`. To redeploy:
 
 Send faucet HSK to the deployer `0x314811943A31147F93Ee10c9A1678BF3997fDe5F`, then:
 ```bash
