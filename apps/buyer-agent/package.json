@@ -1,0 +1,17 @@
+{
+  "name": "@tollgate/buyer-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env --import tsx src/server.ts",
+    "cli": "node --env-file=../../.env --import tsx src/agent.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "@tollgate/hsp": "*",
+    "@tollgate/shared": "*",
+    "viem": "^2.21.0",
+    "zod": "^4.6.7"
+  }
+}

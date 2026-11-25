@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+data/events.jsonl
+data/used-payments.json
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lib/
+*.tsbuildinfo
+merchant_public_key.pem

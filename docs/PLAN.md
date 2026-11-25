@@ -1,0 +1,15 @@
+# Remaining plan (deadline **Dec 3, 2026 13:00 KST**, submit by Dec 2)
+
+Done on Nov 24: full mock-mode build, dashboard + chat, on-chain policy (tested on local chain), attack demo, docs.
+
+Done on Nov 25: live HSP client rewritten against the official docs (`docs/HSP_NOTES.md`), testnet token checked,
+`.env` + fresh wallets + merchant key generated. **Step-by-step for the rest: `docs/HANDOFF.md`.**
+
+| When | Task |
+|---|---|
+| Nov 25 | Get HSP merchant access + docs; faucet tokens; check token name/version/decimals |
+| Nov 26 | `HSP_MODE=live` on testnet; fix `live.ts` TODOs; first real purchase with explorer link |
+| Nov 27 | Deploy + configure AgentSpendPolicy on testnet; run with `SPEND_POLICY_ADDRESS` set |
+| Nov 28 | Add ANTHROPIC_API_KEY; rehearse chat demo; tune prompts |
+| Nov 29-30 | **Mainnet** deploy + verify; tiny mainnet purchase; record backup video |
+| Dec 1-2 | Push to GitHub, fill SUBMISSION.md, submit on DoraHacks |

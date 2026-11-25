@@ -1,0 +1,82 @@
+# What's left: step-by-step (written Nov 25, 2026)
+
+Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
+
+## Already done
+
+- Code complete, `npm run check` green (typecheck, 43 TS tests, 10 Foundry tests incl. fuzz, `npm audit` 0 vulns).
+- `scripts/smoke.sh` passes all attack scenarios in mock mode.
+- HSP live client rewritten against the **official docs** (see `docs/HSP_NOTES.md`).
+- Testnet USDC token checked on-chain: `USD Coin`, version `2`, 6 decimals (matches `.env`).
+- `.env` created (not committed) with **fresh testnet wallets**:
+  - buyer: `0x67066fdc94718121c8A84d4a83016fA146055240`
+  - seller / payTo: `0xb5A725E63d02B159B481D05DF8e99F0c993E895F`
+  - HSP merchant key + `merchant_public_key.pem` (public key to send HashKey; not committed)
+  - `DECIDER=rules` until you add `ANTHROPIC_API_KEY` (then set `DECIDER=llm`)
+- Seller and buyer both start with this `.env` (mock mode).
+
+## 1. HSP merchant access (start NOW: it takes the longest)
+
+1. Register as a merchant (HashFans HSP page / hackathon organisers). They need the PEM in `merchant_public_key.pem`,
+   an org name, an admin email, and chain/token rows: `hashkey-testnet 133 USDC 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6`
+   and `hashkey 177 USDC 0x054ed45810DbBAb8B27668922D110669c9D88D0a`.
+2. Ask them at the same time: (a) how to get **test USDC on chain 133**, (b) to allowlist your IP for
+   `merchant-qa.hashkeymerchant.com`, (c) whether agents should use `/api/v1/payment/pay-mandate`.
+3. When you get `app_key` / `app_secret`, put them in `.env` as `HSP_APP_KEY` / `HSP_APP_SECRET`.
+
+## 2. Testnet funds
+
+- Faucet (hackathon "Testnet Faucet & Tokens" tab): send **HSK** to the buyer `0x6706…5240` (gas for `recordSpend`)
+  and to your deployer wallet.
+- Test USDC to the buyer (see step 1.2a). Check: `cast call 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6 "balanceOf(address)(uint256)" 0x67066fdc94718121c8A84d4a83016fA146055240 --rpc-url https://testnet.hsk.xyz`
+
+## 3. Deploy AgentSpendPolicy to testnet
+
+```bash
+cast wallet import deployer --interactive          # your own wallet; needs testnet HSK
+cd contracts
+POLICY_OWNER=$(cast wallet address --account deployer) \
+  forge script script/Deploy.s.sol --rpc-url hsk_testnet --broadcast --account deployer
+POLICY=<printed address> AGENT=0x67066fdc94718121c8A84d4a83016fA146055240 PAYEE=0xb5A725E63d02B159B481D05DF8e99F0c993E895F \
+  MAX_PER_TX=100000 MAX_PER_DAY=1000000 \
+  forge script script/Setup.s.sol --rpc-url hsk_testnet --broadcast --account deployer
+```
+Put the address in `.env` as `SPEND_POLICY_ADDRESS=`.
+
+## 4. First live testnet purchase
+
+```bash
+cloudflared tunnel --url http://localhost:8787     # copy the https URL
+# .env: HSP_MODE=live, SELLER_PUBLIC_URL=<tunnel url>; in the HSP console set webhook URL = <tunnel url>/webhooks/hsp
+npm run seller
+npm run buyer
+npm run buyer:cli -- rwa/discounts "find arbitrage leads"
+```
+- If it prints `HSP pay-mandate refused (...) order can still be paid at https://...`: open that link, pay with the
+  buyer wallet, and the seller picks it up. Note the error code; see `docs/HSP_NOTES.md`.
+- If the order call itself fails with `10002`: the credentials or the HMAC don't match; check the app key/secret.
+  With `10001`: the cart was rejected; the message says which field.
+- Save the explorer link for the submission.
+
+## 5. Claude
+
+`.env`: `ANTHROPIC_API_KEY=...`, `DECIDER=llm`. Rehearse in the dashboard (http://localhost:8788): "find RWA
+discounts", "cap me at 0.2/day", "pause".
+
+## 6. Mainnet (needed for prizes)
+
+`.env`: `NETWORK=mainnet`, `HSK_CHAIN_ID=177`, `HSK_RPC_URL=https://mainnet.hsk.xyz`,
+`SETTLEMENT_ASSET=0x054ed45810DbBAb8B27668922D110669c9D88D0a`, `HSP_BASE_URL=https://hsp.hashkey.com`.
+**Check the token's EIP-712 name first:** `cast call 0x054ed45810DbBAb8B27668922D110669c9D88D0a "name()(string)" --rpc-url https://mainnet.hsk.xyz`
+(another team reports `Bridged USDC`): set `TOKEN_NAME` to exactly that. Use **new** wallets with tiny amounts.
+Deploy as in step 3 with `--rpc-url hsk_mainnet`, verify on the explorer, then do one small purchase.
+
+## 7. Submit
+
+1. Create an empty GitHub repo, then `git remote add origin <url> && git push -u origin master`.
+2. Fill the blanks in `docs/SUBMISSION.md` (contract address, tx hash, video, repo, team).
+3. Record the demo video (`docs/DEMO.md`) and submit on DoraHacks.
+
+## Before you push: safety check
+
+`git status` must NOT show `.env` or `merchant_public_key.pem` (both are gitignored). Never paste private keys anywhere.

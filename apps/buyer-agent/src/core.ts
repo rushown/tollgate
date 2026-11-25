@@ -1,0 +1,139 @@
+import { privateKeyToAccount } from "viem/accounts";
+import type { Hex } from "viem";
+import { SignedTerms, verifyTerms, toUnits, fromUnits, emit, assertAuthorizationMatches, explorerTx, type BuyerConfig } from "@tollgate/shared";
+import { SellerHspProxy } from "@tollgate/hsp";
+import { checkPolicy, type Policy } from "./policy.js";
+import { decide } from "./decide.js";
+import { Chain } from "./onchain.js";
+import { openState, rollDay } from "./state.js";
+
+const AGENT = "buyer";
+
+export function createBuyer(cfg: BuyerConfig) {
+  const account = privateKeyToAccount(cfg.BUYER_PRIVATE_KEY); // never logged
+  const chain = new Chain(account, cfg.HSK_CHAIN_ID, cfg.HSK_RPC_URL, (cfg.SPEND_POLICY_ADDRESS || undefined) as `0x${string}` | undefined);
+  const st = openState(cfg.DATA_DIR);
+  const ceilTx = toUnits(cfg.BUYER_MAX_PER_TX, cfg.ASSET_DECIMALS);
+  const ceilDay = toUnits(cfg.BUYER_MAX_PER_DAY, cfg.ASSET_DECIMALS);
+  const min = (a: bigint, b: bigint) => (a < b ? a : b);
+  let inFlight = Promise.resolve() as Promise<unknown>; // serialize purchases: no cap races
+
+  const limits = () => ({
+    maxPerTx: st.get().maxPerTx ? min(BigInt(st.get().maxPerTx), ceilTx) : ceilTx,
+    maxPerDay: st.get().maxPerDay ? min(BigInt(st.get().maxPerDay), ceilDay) : ceilDay,
+  });
+  const human = (u: bigint) => fromUnits(u, cfg.ASSET_DECIMALS);
+
+  function status() {
+    rollDay(st);
+    const l = limits(); const s = st.get();
+    return {
+      wallet: account.address, network: cfg.NETWORK, chainId: cfg.HSK_CHAIN_ID, hsp: cfg.HSP_MODE,
+      paused: s.paused, spentToday: human(BigInt(s.spentToday)),
+      maxPerTx: human(l.maxPerTx), maxPerDay: human(l.maxPerDay),
+      hardCeilings: { maxPerTx: cfg.BUYER_MAX_PER_TX, maxPerDay: cfg.BUYER_MAX_PER_DAY },
+      onchainPolicy: cfg.SPEND_POLICY_ADDRESS || null,
+      purchases: s.purchases.slice(-20),
+    };
+  }
+
+  /** Owner control. Can only tighten below env ceilings — never loosen them. */
+  function setLimits(maxPerTx?: string, maxPerDay?: string) {
+    const parse = (v: string) => { if (!/^\d+(\.\d+)?$/.test(v)) throw new Error("bad amount"); return toUnits(v, cfg.ASSET_DECIMALS); };
+    st.update((s) => {
+      if (maxPerTx !== undefined) s.maxPerTx = min(parse(maxPerTx), ceilTx).toString();
+      if (maxPerDay !== undefined) s.maxPerDay = min(parse(maxPerDay), ceilDay).toString();
+    });
+    return status();
+  }
+  const setPaused = (p: boolean) => { st.update((s) => { s.paused = p; }); return status(); };
+
+  async function listCatalog(sellerOrigin: string) {
+    if (!cfg.BUYER_ALLOWED_SELLERS.includes(sellerOrigin)) throw new Error("seller not allowlisted");
+    const res = await fetch(`${sellerOrigin}/catalog`, { signal: AbortSignal.timeout(10_000), redirect: "error" });
+    return res.json();
+  }
+
+  async function fetchJson(url: string, headers: Record<string, string> = {}) {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000), redirect: "error" });
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as any };
+  }
+
+  async function buyOnce(sellerOrigin: string, resource: string, goal: string) {
+    rollDay(st);
+    if (st.get().paused) return { refused: "agent is paused by owner" };
+    if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(resource)) return { refused: "bad resource id" };
+    const url = `${sellerOrigin}/api/${resource}`;
+    await emit({ kind: "request", agent: AGENT, resource });
+
+    const first = await fetchJson(url);
+    if (first.status === 200) return first.body;
+    if (first.status !== 402) throw new Error(`seller returned ${first.status}`);
+    const parsed = SignedTerms.safeParse(first.body.payment);
+    if (!parsed.success) throw new Error("malformed payment terms");
+    const signed = parsed.data; const t = signed.terms;
+    if (t.resource !== resource) throw new Error("terms for a different resource");
+    await emit({ kind: "terms", agent: AGENT, termsId: t.termsId, amount: t.amount, payTo: t.payTo });
+
+    // 1) Hard rules (off-chain).
+    const l = limits();
+    const policy: Policy = {
+      allowedSellers: cfg.BUYER_ALLOWED_SELLERS, allowedPayTo: cfg.BUYER_ALLOWED_PAYTO.map((a: string) => a.toLowerCase()),
+      allowedAsset: cfg.SETTLEMENT_ASSET.toLowerCase(), chainId: cfg.HSK_CHAIN_ID, maxPerTx: l.maxPerTx, maxPerDay: l.maxPerDay,
+    };
+    let reason = checkPolicy(signed, sellerOrigin, policy,
+      { day: st.get().day, spent: BigInt(st.get().spentToday), seenTerms: new Set(st.get().seenTerms) }, await verifyTerms(signed));
+    // 2) Hard rules (on-chain), if a policy contract is configured.
+    if (!reason) { const oc = await chain.canSpend(t.payTo, BigInt(t.amount)); if (!oc.ok) reason = oc.reason ?? "on-chain policy refused"; }
+    await emit({ kind: "policy", agent: AGENT, ok: !reason, reason: reason ?? undefined });
+    if (reason) return { refused: reason };
+
+    // 3) Judgement: is it worth it? (LLM can only veto.)
+    const d = cfg.DECIDER === "rules" ? { buy: true, rationale: "rules mode: policy passed" } : await decide(goal, {
+      resource, description: String(first.body.description ?? resource).slice(0, 300),
+      priceHuman: human(BigInt(t.amount)), budgetLeftHuman: human(l.maxPerDay - BigInt(st.get().spentToday)),
+    });
+    await emit({ kind: "decision", agent: AGENT, buy: d.buy, rationale: d.rationale });
+    if (!d.buy) return { declined: d.rationale };
+
+    // Reserve budget + burn terms BEFORE signing (conservative: a failed payment still counts until tomorrow).
+    st.update((s) => { s.spentToday = (BigInt(s.spentToday) + BigInt(t.amount)).toString(); s.seenTerms.push(t.termsId); });
+
+    // 4) HSP: mandate -> verify what we're asked to sign -> sign -> execute.
+    const hsp = new SellerHspProxy(`${sellerOrigin}/hsp`, cfg.HSP_MODE); // derived from allowlisted origin, not from the response
+    const mandate = await hsp.createMandate(t, account.address);
+    assertAuthorizationMatches(mandate.typedData, t, account.address);
+    await emit({ kind: "mandate", agent: AGENT, mandateId: mandate.mandateId });
+    const signature = await account.signTypedData(mandate.typedData as any) as Hex;
+    let rec = await hsp.executeMandate(mandate.mandateId, signature);
+    for (let i = 0; rec.status === "pending" && i < 45; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      rec = await hsp.getPayment(rec.paymentId).catch(() => rec);
+    }
+    if (rec.status !== "settled") throw new Error(`payment ${rec.status}`);
+
+    // 5) Don't take anyone's word for it: verify the transfer on-chain (live mode).
+    if (cfg.HSP_MODE === "live") {
+      if (!rec.txHash) throw new Error("settled without tx hash");
+      await chain.verifyTransfer(rec.txHash, t, account.address);
+    }
+    await emit({ kind: "settled", agent: AGENT, paymentId: rec.paymentId, txHash: rec.txHash });
+    const recordTx = cfg.HSP_MODE === "live" ? await chain.recordSpend(t, rec.paymentId).catch((e) => { void emit({ kind: "error", agent: AGENT, message: `recordSpend: ${e.message}` }); return undefined; }) : undefined;
+
+    // 6) Redeem.
+    const paid = await fetchJson(url, { "x-payment-id": rec.paymentId, "x-terms-id": t.termsId });
+    if (paid.status !== 200) throw new Error(`seller rejected payment: ${paid.body?.error}`);
+    st.update((s) => { s.purchases.push({ at: new Date().toISOString(), resource, amount: human(BigInt(t.amount)), paymentId: rec.paymentId, txHash: rec.txHash, recordTx }); });
+    await emit({ kind: "delivered", agent: AGENT, resource });
+    return { ...paid.body, explorer: rec.txHash && cfg.HSP_MODE === "live" ? explorerTx(cfg.HSK_CHAIN_ID, rec.txHash) : undefined };
+  }
+
+  function buy(sellerOrigin: string, resource: string, goal: string) {
+    const run = inFlight.then(() => buyOnce(sellerOrigin, resource, goal));
+    inFlight = run.catch(() => undefined);
+    return run.catch(async (e) => { await emit({ kind: "error", agent: AGENT, message: (e as Error).message }); return { error: (e as Error).message }; });
+  }
+
+  return { buy, status, setLimits, setPaused, listCatalog, address: account.address };
+}
+export type Buyer = ReturnType<typeof createBuyer>;
