@@ -14,6 +14,11 @@ Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
   - HSP merchant key + `merchant_public_key.pem` (public key to send HashKey; not committed)
   - `DECIDER=rules` until you add `ANTHROPIC_API_KEY` (then set `DECIDER=llm`)
 - Seller and buyer both start with this `.env` (mock mode).
+- **Deployer wallet** `0x314811943A31147F93Ee10c9A1678BF3997fDe5F` (foundry keystore `tollgate-deployer`, password in
+  `~/.foundry/tollgate-deployer.pass`). Fund it with testnet HSK, then `scripts/deploy-policy.sh testnet` deploys +
+  configures AgentSpendPolicy and writes `SPEND_POLICY_ADDRESS` into `.env` (tested on a local chain).
+- **Backup demo video**: `media/tollgate-demo.mp4` (65 s, mock mode, captions; not committed, upload it directly).
+- HSP QA gateway answers this machine with **HTTP 403 (Cloudflare)**: ask HashKey to allowlist your IP.
 
 ## 1. HSP merchant access (start NOW: it takes the longest)
 
@@ -32,16 +37,10 @@ Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
 
 ## 3. Deploy AgentSpendPolicy to testnet
 
+Send faucet HSK to the deployer `0x314811943A31147F93Ee10c9A1678BF3997fDe5F`, then:
 ```bash
-cast wallet import deployer --interactive          # your own wallet; needs testnet HSK
-cd contracts
-POLICY_OWNER=$(cast wallet address --account deployer) \
-  forge script script/Deploy.s.sol --rpc-url hsk_testnet --broadcast --account deployer
-POLICY=<printed address> AGENT=0x67066fdc94718121c8A84d4a83016fA146055240 PAYEE=0xb5A725E63d02B159B481D05DF8e99F0c993E895F \
-  MAX_PER_TX=100000 MAX_PER_DAY=1000000 \
-  forge script script/Setup.s.sol --rpc-url hsk_testnet --broadcast --account deployer
+scripts/deploy-policy.sh testnet      # deploys, sets limits + payee for the buyer, writes SPEND_POLICY_ADDRESS to .env
 ```
-Put the address in `.env` as `SPEND_POLICY_ADDRESS=`.
 
 ## 4. First live testnet purchase
 
@@ -69,7 +68,7 @@ discounts", "cap me at 0.2/day", "pause".
 `SETTLEMENT_ASSET=0x054ed45810DbBAb8B27668922D110669c9D88D0a`, `HSP_BASE_URL=https://hsp.hashkey.com`.
 **Check the token's EIP-712 name first:** `cast call 0x054ed45810DbBAb8B27668922D110669c9D88D0a "name()(string)" --rpc-url https://mainnet.hsk.xyz`
 (another team reports `Bridged USDC`): set `TOKEN_NAME` to exactly that. Use **new** wallets with tiny amounts.
-Deploy as in step 3 with `--rpc-url hsk_mainnet`, verify on the explorer, then do one small purchase.
+Fund the deployer with a little mainnet HSK, run `scripts/deploy-policy.sh mainnet`, verify on the explorer, then do one small purchase.
 
 ## 7. Submit
 
