@@ -29,6 +29,7 @@ export interface PaymentRecord {
   chainId: number;
   termsId: string;    // binds payment -> the exact terms the seller issued
   txHash?: Hex;
+  hspStatus?: string; // HSP's own status string, when known
 }
 
 export interface HspClient {

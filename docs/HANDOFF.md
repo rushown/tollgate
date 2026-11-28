@@ -1,99 +1,82 @@
-# What's left: step-by-step (written Nov 25, 2026)
+# Runbook: what's left (updated Nov 28, 2026)
 
-Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
+Deadline **Dec 3, 2026 13:00 KST** (09:30 IST). Submit by Dec 2. Demo Day Dec 5, Seoul.
 
-## Already done
+## Status
 
-- Code complete, `npm run check` green (typecheck, 43 TS tests, 10 Foundry tests incl. fuzz, `npm audit` 0 vulns).
-- `scripts/smoke.sh` passes all attack scenarios in mock mode.
-- HSP live client rewritten against the **official docs** (see `docs/HSP_NOTES.md`).
-- Testnet USDC token checked on-chain: `USD Coin`, version `2`, 6 decimals (matches `.env`).
-- `.env` created (not committed) with **fresh testnet wallets**:
-  - buyer: `0x67066fdc94718121c8A84d4a83016fA146055240`
-  - seller / payTo: `0xb5A725E63d02B159B481D05DF8e99F0c993E895F`
-  - HSP merchant key + `merchant_public_key.pem` (public key to send HashKey; not committed)
-  - `DECIDER=rules` until you add `ANTHROPIC_API_KEY` (then set `DECIDER=llm`)
-- Seller and buyer both start with this `.env` (mock mode).
-- **Deployer wallet** `0x314811943A31147F93Ee10c9A1678BF3997fDe5F` (foundry keystore `tollgate-deployer`, password in
-  `~/.foundry/tollgate-deployer.pass`). Fund it with testnet HSK, then `scripts/deploy-policy.sh testnet` deploys +
-  configures AgentSpendPolicy and writes `SPEND_POLICY_ADDRESS` into `.env` (tested on a local chain).
-- **Backup demo video**: `media/tollgate-demo.mp4` (65 s, mock mode, captions; not committed, upload it directly).
-- HSP QA gateway answers this machine with **HTTP 403 (Cloudflare)**: ask HashKey to allowlist your IP.
+| Piece | State |
+|---|---|
+| Code, tests | `npm run check` green: typecheck, 56 TS + 10 Foundry tests (incl. fuzz), 0 vulns. `scripts/smoke.sh`: all attacks refused |
+| Full payment flow | **Rehearsed end to end** (`npm run rehearse`): real buyer + seller code, HSP stand-in, anvil forks of Base Sepolia + HSK testnet. USDC moves, on-chain check, recordSpend, data delivered, replay refused |
+| HSP access | Calls leave from the VPS **162.35.99.74** (SSH tunnel). **Waiting for HashKey to allowlist it** (403 until then) |
+| Policy contract | HSK testnet `0x0f28C2116e2df76f017C9319752D1C2F10b18aC7`. Mainnet deploy tested on a fork (same address there) |
+| Funds | Buyer: 20 USDC Base Sepolia, 0.1 HSK testnet. Mainnet: nothing yet |
+| Claude | `ANTHROPIC_API_KEY` not set (rules mode). **Required for mainnet** (config refuses `DECIDER=rules` there) |
 
-## 0. Current setup (Nov 25 evening)
+## Step 1: get allowlisted (you)
 
-- `.env` is in **`HSP_MODE=agentic`**: payments via HashKey's official HSP Agentic Payment server, settled in Base
-  Sepolia USDC; spending policy on HSK testnet. `.env.mock` = the old mock-mode config (for demos without network).
-- Buyer funded: 20 USDC on Base Sepolia, 0.1 HSK on HSK testnet.
-- IP `103.167.186.28` submitted on the QA Access sheet; waiting for allowlisting (server answers 403 until then).
-- **Fixed IP via VPS (Nov 28):** home IP is dynamic, so HSP calls now leave from the VPS `162.35.99.74` through an SSH
-  SOCKS tunnel (nothing installed on the VPS). `.env`: `HSP_PROXY=socks5://127.0.0.1:1080`, `HSP_TUNNEL_HOST=root@162.35.99.74`.
-  Before running seller/buyer: `npm run hsp-tunnel`, then `npm run hsp-check` (prints the exit IP and ACCESS OK / NO ACCESS).
-  Ask HashKey to allowlist **162.35.99.74**.
-- When allowlisted: `npm run seller`, `npm run buyer`, then `npm run buyer:cli -- rwa/discounts "find discounts"`.
-  The result has `explorer` (Base Sepolia USDC transfer) and `policyTx` (HSK Chain recordSpend). Put both in SUBMISSION.md.
+Send to @w3frances / @noah4126 on Telegram:
 
-## 1. (Only if NOT using the official server) HSP merchant access
+> Hi @w3frances @noah4126! Team "Tollgate" (Agent Payments & A2A Settlement / HSP track). Please add our egress IP
+> **162.35.99.74** to the HSP QA allowlist for https://mcp-qa.hashkeymerchant.com/ . (It replaces our earlier
+> 103.167.186.28 submission, which was a dynamic home IP.) Thank you!
 
-1. Register as a merchant (HashFans HSP page / hackathon organisers). They need the PEM in `merchant_public_key.pem`,
-   an org name, an admin email, and chain/token rows: `hashkey-testnet 133 USDC 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6`
-   and `hashkey 177 USDC 0x054ed45810DbBAb8B27668922D110669c9D88D0a`.
-2. Ask them at the same time: (a) how to get **test USDC on chain 133**, (b) to allowlist your IP for
-   `merchant-qa.hashkeymerchant.com`, (c) whether agents should use `/api/v1/payment/pay-mandate`.
-3. When you get `app_key` / `app_secret`, put them in `.env` as `HSP_APP_KEY` / `HSP_APP_SECRET`.
+Check any time: `npm run hsp-tunnel && npm run hsp-check` → `ACCESS OK` + each tool's live arguments + `READY`.
 
-## 2. Testnet funds
-
-- Faucet (hackathon "Testnet Faucet & Tokens" tab): send **HSK** to the buyer `0x6706…5240` (gas for `recordSpend`)
-  and to your deployer wallet.
-- Test USDC to the buyer (see step 1.2a). Check: `cast call 0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6 "balanceOf(address)(uint256)" 0x67066fdc94718121c8A84d4a83016fA146055240 --rpc-url https://testnet.hsk.xyz`
-
-## 3. Deploy AgentSpendPolicy to testnet: DONE (Nov 25)
-
-Deployed + configured on HSK testnet (chain 133) at
-[`0x0f28C2116e2df76f017C9319752D1C2F10b18aC7`](https://testnet-explorer.hsk.xyz/address/0x0f28C2116e2df76f017C9319752D1C2F10b18aC7)
-(deploy tx `0x42a071e4…7f7f5`). Owner = deployer; buyer limits 0.10/tx, 1.00/day; payee = seller.
-`SPEND_POLICY_ADDRESS` is already in `.env`. To redeploy:
-
-Send faucet HSK to the deployer `0x314811943A31147F93Ee10c9A1678BF3997fDe5F`, then:
-```bash
-scripts/deploy-policy.sh testnet      # deploys, sets limits + payee for the buyer, writes SPEND_POLICY_ADDRESS to .env
-```
-
-## 4. First live testnet purchase
+## Step 2: first real payment (testnet policy), one command
 
 ```bash
-cloudflared tunnel --url http://localhost:8787     # copy the https URL
-# .env: HSP_MODE=live, SELLER_PUBLIC_URL=<tunnel url>; in the HSP console set webhook URL = <tunnel url>/webhooks/hsp
-npm run seller
-npm run buyer
-npm run buyer:cli -- rwa/discounts "find arbitrage leads"
+npm run go-live            # tunnel -> access/schema check -> balances -> RWA Lens, seller, buyer -> buy rwa/discounts
 ```
-- If it prints `HSP pay-mandate refused (...) order can still be paid at https://...`: open that link, pay with the
-  buyer wallet, and the seller picks it up. Note the error code; see `docs/HSP_NOTES.md`.
-- If the order call itself fails with `10002`: the credentials or the HMAC don't match; check the app key/secret.
-  With `10001`: the cart was rejected; the message says which field.
-- Save the explorer link for the submission.
+It prints the Base Sepolia payment tx and the HSK Chain policy tx and appends them to `docs/LIVE_RUNS.md`.
+Dashboard stays up at http://localhost:8788; `npm run stop` stops everything.
 
-## 5. Claude
+If it fails: every HSP request/reply is in `data/hsp-trace.jsonl` and the live tool schemas in `data/hsp-tools.json`.
+The client already copes with: snake/camel/aliased argument names (and says loudly if one can't be mapped), JSON-string
+vs object arguments, SSE replies, `{code,msg,data}` envelopes, expiring quotes (re-prepare + re-sign, max 3, never after
+submit), a submit that times out (keeps polling, never resubmits), `payment-timeout` (keeps polling), payments that settle
+after 10 min (saved, redeemed on the next run).
 
-`.env`: `ANTHROPIC_API_KEY=...`, `DECIDER=llm`. Rehearse in the dashboard (http://localhost:8788): "find RWA
-discounts", "cap me at 0.2/day", "pause".
+## Step 3: Claude (you: paste a key)
 
-## 6. Mainnet (needed for prizes)
+`.env`: `ANTHROPIC_API_KEY=sk-ant-...`, `DECIDER=llm`. Rehearse in the dashboard: "find RWA discounts",
+"cap me at 0.2/day", "pause".
 
-`.env`: `NETWORK=mainnet`, `HSK_CHAIN_ID=177`, `HSK_RPC_URL=https://mainnet.hsk.xyz`,
-`SETTLEMENT_ASSET=0x054ed45810DbBAb8B27668922D110669c9D88D0a`, `HSP_BASE_URL=https://hsp.hashkey.com`.
-**Check the token's EIP-712 name first:** `cast call 0x054ed45810DbBAb8B27668922D110669c9D88D0a "name()(string)" --rpc-url https://mainnet.hsk.xyz`
-(another team reports `Bridged USDC`): set `TOKEN_NAME` to exactly that. Use **new** wallets with tiny amounts.
-Fund the deployer with a little mainnet HSK, run `scripts/deploy-policy.sh mainnet`, verify on the explorer, then do one small purchase.
+## Step 4: mainnet policy contract (needed for prizes)
 
-## 7. Submit
+Payments stay on HSP's QA rail (Base Sepolia); the AgentSpendPolicy moves to HSK Chain **mainnet** (177).
+Measured on a mainnet fork at the current 500 gwei: deploy + configure **0.32 HSK**, each purchase's `recordSpend`
+**0.039 HSK**.
 
-1. Create an empty GitHub repo, then `git remote add origin <url> && git push -u origin master`.
-2. Fill the blanks in `docs/SUBMISSION.md` (contract address, tx hash, video, repo, team).
-3. Record the demo video (`docs/DEMO.md`) and submit on DoraHacks.
+1. Send mainnet HSK: **0.5 HSK → deployer `0x314811943A31147F93Ee10c9A1678BF3997fDe5F`**,
+   **0.3 HSK → buyer `0x67066fdc94718121c8A84d4a83016fA146055240`** (gas for ~7 purchases).
+2. Then:
+```bash
+npm run network -- mainnet          # saves .env as .env.testnet, switches to the mainnet profile
+scripts/deploy-policy.sh mainnet    # deploys + configures + verifies source on hashkey.blockscout.com, writes the address
+npm run go-live                     # a purchase recorded on mainnet
+```
+`npm run network -- testnet` switches back.
 
-## Before you push: safety check
+## Step 5: submit
 
-`git status` must NOT show `.env` or `merchant_public_key.pem` (both are gitignored). Never paste private keys anywhere.
+1. GitHub: create an empty repo, then `git remote add origin <url> && git push -u origin master`.
+2. Fill `docs/SUBMISSION.md` from `docs/LIVE_RUNS.md` (contract, payment tx, policy tx), video link, repo, team.
+3. Re-record the demo (`docs/DEMO.md`) in agentic mode; backup mock video is `media/tollgate-demo.mp4`.
+
+**Before pushing:** `git status` must not show `.env*` (except `.env.example`) or `merchant_public_key.pem`.
+
+## Known issue
+
+`testnet-explorer.hsk.xyz` (the official HSK testnet explorer) does not resolve as of Nov 28, from here or the VPS,
+so HSK-testnet policy-tx links don't open right now. The mainnet explorer `hashkey.blockscout.com` works. Re-check
+before submitting; the mainnet links are the ones that matter.
+
+## Reference
+
+- Wallets: buyer `0x6706…5240`, seller/payTo `0xb5A7…895F`, deployer `0x3148…fDe5F` (foundry keystore
+  `tollgate-deployer`, password in `~/.foundry/tollgate-deployer.pass`).
+- Tunnel: `.env` `HSP_PROXY=socks5://127.0.0.1:1080`, `HSP_TUNNEL_HOST=root@162.35.99.74`. The VPS is a live cPanel
+  web/mail server: nothing is installed on it; it only forwards the SSH tunnel.
+- RWA Lens (`../rwa-lens`) supplies the data; go-live starts it on port 8080 (its own `.env` says 8787 = our seller).
+- Merchant REST API path (`HSP_MODE=live`) is an alternative to the agentic server: see `docs/HSP_NOTES.md`, `docs/DEPLOY.md`.

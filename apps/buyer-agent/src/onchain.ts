@@ -8,7 +8,7 @@ const POLICY_ABI = parseAbi([
   "function paused() view returns (bool)",
   "function limits(address) view returns (uint128 maxPerTx, uint128 maxPerDay)",
 ]);
-const ERC20_ABI = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
+const ERC20_ABI = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)", "function balanceOf(address) view returns (uint256)"]);
 
 // Map the contract's custom-error selectors to readable reasons.
 const REASONS: Record<string, string> = Object.fromEntries(
@@ -41,6 +41,10 @@ export class Chain {
     const r = await this.pub.waitForTransactionReceipt({ hash, timeout: 60_000 });
     if (r.status !== "success") throw new Error("recordSpend reverted");
     return hash;
+  }
+
+  async tokenBalance(asset: string): Promise<bigint> {
+    return this.pub.readContract({ address: asset as Address, abi: ERC20_ABI, functionName: "balanceOf", args: [this.account.address] });
   }
 
   /** Independent proof of payment: the tx must contain Transfer(payer -> payTo, >= amount) on the right token. */

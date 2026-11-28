@@ -6,8 +6,27 @@
  */
 import { socksDispatcher } from "fetch-socks";
 import { fetch as undiciFetch } from "undici";
+import { appendFileSync } from "node:fs";
 
 const PROTOCOL_VERSION = "2025-06-18";
+
+/** Names the live server has been seen to use for our logical argument names (besides snake/camel case). */
+const ALIASES: Record<string, string[]> = {
+  payer: ["payer", "payer_address", "payerAddress"],
+  protocol: ["protocol", "payment_protocol", "paymentProtocol"],
+};
+
+/**
+ * HSP_TRACE=path appends every MCP request and reply (JSON lines) to that file, so the first live run shows exactly
+ * what the server sent. HSP holds the merchant keys, so nothing secret crosses this connection; the payer's
+ * signature is masked anyway.
+ */
+function trace(dir: "->" | "<-", body: unknown) {
+  const f = process.env.HSP_TRACE;
+  if (!f) return;
+  const mask = (k: string, v: unknown) => (k === "signature" && typeof v === "string" && v.length > 20 ? v.slice(0, 10) + "...(masked)" : v);
+  try { appendFileSync(f, JSON.stringify({ ts: new Date().toISOString(), dir, body }, mask) + "\n", { mode: 0o600 }); } catch { /* tracing never breaks a payment */ }
+}
 const MAX_BODY = 2_000_000;
 
 export class McpError extends Error {}
@@ -78,6 +97,7 @@ export class McpClient {
 
   private async post(msg: Record<string, unknown>, timeoutMs?: number): Promise<{ result?: unknown } | undefined> {
     const f = this.opts.fetchImpl ?? fetch;
+    trace("->", msg);
     const res = await f(this.url, {
       method: "POST",
       headers: {
@@ -95,6 +115,7 @@ export class McpClient {
     if (!res.ok) throw new McpError(`MCP HTTP ${res.status}`);
     const text = await res.text();
     if (text.length > MAX_BODY) throw new McpError("MCP response too large");
+    trace("<-", { status: res.status, body: text.slice(0, 20_000) });
     const ctype = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     let reply: unknown;
     if (ctype === "text/event-stream") {
@@ -127,27 +148,31 @@ export class McpClient {
   }
 
   /** Map our snake_case argument names onto whatever the live schema calls them (snake or camel). */
-  argsFor(tool: string, args: Record<string, unknown>): Record<string, unknown> {
+  argsFor(tool: string, args: Record<string, unknown>, need: string[] = Object.keys(args)): Record<string, unknown> {
     const props = this.tools.get(tool)?.inputSchema?.properties;
     const out: Record<string, unknown> = {};
+    const unmapped: string[] = [];
     for (const [k, v] of Object.entries(args)) {
       if (v === undefined) continue;
-      if (!props) { out[k] = v; continue; }
-      const name = [k, camel(k)].find((n) => n in props);
-      if (!name) continue; // the live schema doesn't take it
+      if (!props || !Object.keys(props).length) { out[k] = v; continue; }
+      const name = [...(ALIASES[k] ?? [k]), k, camel(k)].find((n) => n in props);
+      if (!name) { if (need.includes(k)) unmapped.push(k); continue; } // optional and the live schema doesn't take it
       const t = props[name]?.type; const types = Array.isArray(t) ? t : [t];
       out[name] = types.includes("string") && typeof v === "object" ? JSON.stringify(v)
         : types.includes("object") && typeof v === "string" && !types.includes("string") ? JSON.parse(v) : v;
     }
     const missing = (this.tools.get(tool)?.inputSchema?.required ?? []).filter((r) => !(r in out));
-    if (missing.length) throw new McpError(`${tool}: live schema requires ${missing.join(", ")}`);
+    if (unmapped.length || missing.length) {
+      throw new McpError(`${tool}: cannot map [${unmapped.join(", ")}] / live schema requires [${missing.join(", ")}]; live properties: ${Object.keys(props ?? {}).slice(0, 20).join(", ")}`);
+    }
     return out;
   }
 
-  async call(tool: string, args: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
+  /** `need`: logical args that must reach the server (default: all given); others are dropped if the schema lacks them. */
+  async call(tool: string, args: Record<string, unknown>, timeoutMs?: number, need?: string[]): Promise<Record<string, unknown>> {
     await this.initialize();
     if (this.tools.size && !this.tools.has(tool)) throw new McpError(`HSP server has no tool ${tool}`);
-    const result = await this.rpc("tools/call", { name: tool, arguments: this.argsFor(tool, args) }, timeoutMs);
+    const result = await this.rpc("tools/call", { name: tool, arguments: this.argsFor(tool, args, need) }, timeoutMs);
     return unwrapEnvelope(toolPayload(result));
   }
 }

@@ -1,7 +1,7 @@
 import type { Hex } from "viem";
 import type { PaymentTerms, TypedDataEnvelope } from "@tollgate/shared";
 import type { HspClient, PaymentMandate, PaymentRecord, PaymentStatus } from "./types.js";
-import { McpClient, containerWith } from "./mcp.js";
+import { McpClient, HspToolError, containerWith } from "./mcp.js";
 import { unitsToDecimal, NETWORK_NAMES } from "./live.js";
 
 /**
@@ -29,6 +29,14 @@ export const splitPaymentId = (paymentId: string) => {
 };
 
 const SETTLED = ["payment-included", "payment-safe", "payment-finalized"];
+const IN_FLIGHT = new Set(["payment-submitted", "payment-verified", "payment-processing", "payment-included", "payment-safe", "payment-timeout"]);
+const QUOTE_MARGIN_MS = 20_000;   // never sign a quote that expires within this
+const MAX_PREPARE = 3;
+
+/** HSP's token quote expired before submission: nothing was sent; prepare again and sign the new quote. */
+export class QuoteExpiredError extends Error {}
+export const isQuoteError = (e: unknown) => e instanceof HspToolError
+  && (e.code === "30043" || (/quote/i.test(e.message) && /expire|invalid/i.test(e.message)));
 const lc = (v: unknown) => String(v ?? "").toLowerCase();
 
 export interface AgenticOptions {
@@ -36,7 +44,7 @@ export interface AgenticOptions {
   settleAt?: "payment-included" | "payment-safe" | "payment-finalized"; mcp?: McpClient;
 }
 
-interface Prepared { terms: PaymentTerms; flowId: string; prId: string; prep: Record<string, unknown> }
+interface Prepared { terms: PaymentTerms; flowId: string; prId: string; payer: string; prep: Record<string, unknown>; submitted?: boolean }
 
 export class AgenticHsp implements HspClient {
   readonly mode = "agentic" as const;
@@ -60,42 +68,82 @@ export class AgenticHsp implements HspClient {
       cart_expiry: new Date(Math.max(terms.expiresAt * 1000, Date.now() + 15 * 60_000)).toISOString().replace(/\.\d{3}Z$/, "Z"),
       merchant_name: this.o.merchantName,
     };
-    const order = containerWith(await this.mcp.call("create_order", { merchant_name: this.o.merchantName, pay_to: terms.payTo, cart_mandate: { contents } }), "flow_id");
+    const order = containerWith(await this.mcp.call("create_order", { merchant_name: this.o.merchantName, pay_to: terms.payTo, cart_mandate: { contents } }, undefined, ["merchant_name", "pay_to", "cart_mandate"]), "flow_id");
     const flowId = String(order.flow_id ?? ""); const gotPr = String(order.payment_request_id ?? "");
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(flowId)) throw new Error("create_order returned no usable flow_id");
     if (gotPr && gotPr !== prId) throw new Error("create_order changed the payment_request_id");
 
     // The order HSP stored must be the order we asked for.
-    const got = containerWith(await this.mcp.call("get_order", { flow_id: flowId }), "method_data");
+    const got = containerWith(await this.mcp.call("get_order", { flow_id: flowId }, undefined, ["flow_id"]), "method_data");
     const bad = checkOrder(got, terms, this.o.merchantName, prId);
     if (bad) throw new Error(`refusing to pay: HSP order ${bad} differs from the terms`);
 
-    const prep = containerWith(await this.mcp.call("prepare_payment", { flow_id: flowId, payer, protocol: this.o.protocol ?? "eip3009" }), "eip712");
-    const typedData = normalizeTypedData(prep.eip712);
-    checkPreparedConsistency(prep, typedData);
-    const mandateId = `${flowId}~${prId}`;
-    this.prepared.set(mandateId, { terms, flowId, prId, prep });
-    return { mandateId, terms, payer, typedData };
+    return this.prepare({ terms, flowId, prId, payer, prep: {} });
+  }
+
+  /** prepare_payment for an existing order (again after a quote expired). Never after a submission. */
+  async reprepare(mandateId: string): Promise<PaymentMandate> {
+    const p = this.prepared.get(mandateId);
+    if (!p || p.submitted) throw new Error("cannot re-prepare: unknown or already submitted mandate");
+    return this.prepare(p);
+  }
+
+  private async prepare(p: Prepared): Promise<PaymentMandate> {
+    for (let attempt = 1; ; attempt++) {
+      const prep = containerWith(await this.mcp.call("prepare_payment", { flow_id: p.flowId, payer: p.payer, protocol: this.o.protocol ?? "eip3009" }, undefined, ["flow_id", "payer", "protocol"]), "eip712");
+      const qexp = Date.parse(String(prep.quote_expires_at ?? ""));
+      if (!Number.isNaN(qexp) && qexp - Date.now() < QUOTE_MARGIN_MS) {
+        if (attempt >= MAX_PREPARE) throw new Error("HSP quote keeps expiring before it can be signed");
+        continue;
+      }
+      const typedData = normalizeTypedData(prep.eip712);
+      checkPreparedConsistency(prep, typedData);
+      const mandateId = `${p.flowId}~${p.prId}`;
+      this.prepared.set(mandateId, { ...p, prep });
+      return { mandateId, terms: p.terms, payer: p.payer, typedData };
+    }
   }
 
   async executeMandate(mandateId: string, signature: Hex): Promise<PaymentRecord> {
     const p = this.prepared.get(mandateId);
-    if (!p) throw new Error("unknown mandate");
-    this.prepared.delete(mandateId); // one signature -> one submission, never resent
-    const fin = await this.mcp.call("finalize_payment", {
-      signature, payment_payload: p.prep.payment_payload, payment_mandate_contents: p.prep.payment_mandate_contents, cart_hash: p.prep.cart_hash,
-    });
+    if (!p || p.submitted) throw new Error("unknown mandate");
+    const t = p.terms;
+    const pending: PaymentRecord = { paymentId: mandateId, mandateId, status: "pending", payer: p.payer, payTo: t.payTo, asset: t.asset, amount: t.amount, chainId: t.chainId, termsId: t.termsId };
+    let fin;
+    try {
+      fin = await this.mcp.call("finalize_payment", {
+        signature, payment_payload: p.prep.payment_payload, payment_mandate_contents: p.prep.payment_mandate_contents, cart_hash: p.prep.cart_hash,
+      });
+    } catch (e) { if (isQuoteError(e)) throw new QuoteExpiredError("HSP quote expired before finalize"); throw e; }
     const pmj = containerWith(fin, "payment_mandate_json").payment_mandate_json;
     if (!pmj) throw new Error("finalize_payment returned no payment_mandate_json");
-    await this.mcp.call("submit_payment", { payment_mandate_json: pmj }, 120_000);
-    const t = p.terms;
-    return { paymentId: mandateId, mandateId, status: "pending", payer: "", payTo: t.payTo, asset: t.asset, amount: t.amount, chainId: t.chainId, termsId: t.termsId };
+    try {
+      await this.mcp.call("submit_payment", { payment_mandate_json: pmj }, 120_000);
+    } catch (e) {
+      if (isQuoteError(e)) throw new QuoteExpiredError("HSP quote expired at submit");
+      p.submitted = true; // from here on: one signature -> at most one submission, never resent
+      // Timeout / transport error: the Gateway may still execute it. Keep polling, never resubmit.
+      if (!(e instanceof HspToolError)) return pending;
+      // A definite refusal: ask HSP once what it knows, report that.
+      const q = await this.getPayment(mandateId, t).catch(() => undefined);
+      if (q && (q.status === "settled" || IN_FLIGHT.has(q.hspStatus ?? ""))) return q;
+      throw e;
+    }
+    p.submitted = true;
+    return pending;
+  }
+
+  /** Networks and tokens the server supports (get_chain_config), when the server has that tool. */
+  async chainConfig(): Promise<Record<string, unknown> | undefined> {
+    await this.mcp.initialize();
+    if (!this.mcp.tools.has("get_chain_config")) return undefined;
+    return this.mcp.call("get_chain_config", {});
   }
 
   /** Read-only status from HSP. Callers that release value must also check the transfer on-chain. */
   async getPayment(paymentId: string, terms?: PaymentTerms): Promise<PaymentRecord> {
     const { flowId, prId } = splitPaymentId(paymentId);
-    const q = await this.mcp.call("query_payment", { flow_id: flowId, payment_request_id: prId, expected_merchant_name: this.o.merchantName });
+    const q = await this.mcp.call("query_payment", { flow_id: flowId, payment_request_id: prId, expected_merchant_name: this.o.merchantName }, undefined, ["expected_merchant_name"]);
     return mapQuery(q, paymentId, prId, terms, this.o.settleAt ?? "payment-included");
   }
 }
@@ -141,13 +189,14 @@ export function mapQuery(q: Record<string, unknown>, paymentId: string, prId: st
   const txRaw = String(c.tx_signature ?? q.tx_signature ?? "");
   const tx = /^0x[0-9a-fA-F]{64}$/.test(txRaw) ? (txRaw as Hex) : undefined;
   let s: PaymentStatus = "pending";
-  if (status === "payment-failed" || status === "payment-timeout") s = "failed";
+  // payment-timeout is not final on HSP (it keeps processing): keep polling.
+  if (status === "payment-failed") s = "failed";
   else if (SETTLED.includes(status) && SETTLED.indexOf(status) >= SETTLED.indexOf(settleAt) && tx) s = "settled";
   const prOk = String(c.payment_request_id ?? prId) === prId;
   if (!prOk) s = "failed";
   return {
     paymentId, mandateId: paymentId, status: s, payer: String(c.payer_address ?? ""),
     payTo: String(c.to_pay_address ?? terms?.payTo ?? ""), asset: String(c.token_address ?? terms?.asset ?? ""),
-    amount: terms?.amount ?? "0", chainId: terms?.chainId ?? 0, termsId: terms?.termsId ?? "", txHash: tx,
+    amount: terms?.amount ?? "0", chainId: terms?.chainId ?? 0, termsId: terms?.termsId ?? "", txHash: tx, hspStatus: status,
   };
 }

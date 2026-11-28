@@ -45,8 +45,18 @@ npm run buyer                            # :8788 dashboard + chat → open http:
 npm run buyer:cli -- rwa/discounts "find arbitrage leads"   # one-shot purchase
 ```
 
-`npm run check` runs typecheck, 50 TS tests, 10 Foundry tests (including a fuzz test) and `npm audit`.
+`npm run check` runs typecheck, 56 TS tests, 10 Foundry tests (including a fuzz test) and `npm audit`.
 `scripts/smoke.sh` runs the full flow end to end, including the attacks below.
+
+## Run it on HSP Agentic Payment (HashKey's official server)
+
+```bash
+npm run rehearse     # dress rehearsal, no funds/allowlist: HSP stand-in + anvil forks of Base Sepolia and HSK Chain
+npm run hsp-check    # can we reach HSP? prints the live tool schemas, checks our chain + token are supported
+npm run go-live      # tunnel -> checks -> RWA Lens, seller, buyer -> one real purchase, links saved to docs/LIVE_RUNS.md
+npm run stop
+```
+The server is IP-allowlisted: `HSP_PROXY` + `npm run hsp-tunnel` send only the HSP calls through a fixed-IP server.
 
 ## What the smoke test proves
 
@@ -75,7 +85,8 @@ packages/hsp/           HspClient: MockHsp (real sig checks) · LiveHsp (merchan
                         SellerHspProxy · webhook HMAC verification
 apps/seller-agent/      402 quotes, payment verification, HSP merchant proxy, webhook, RWA Lens catalog
 apps/buyer-agent/       policy.ts → onchain.ts → decide.ts (Claude) → core.ts (pay) · chat.ts · server.ts + dashboard
-scripts/                smoke.sh (e2e), evil-seller.ts (attack demo)
+scripts/                smoke.sh (e2e), evil-seller.ts (attack demo), rehearse.sh + fake-hsp.ts (agentic dress
+                        rehearsal), go-live.sh, hsp-check.ts, hsp-tunnel.sh, deploy-policy.sh, use-network.sh
 docs/                   DEPLOY.md (testnet → mainnet), DEMO.md, PLAN.md, SUBMISSION.md
 ```
 

@@ -13,3 +13,4 @@ contracts/lib/
 *.tsbuildinfo
 merchant_public_key.pem
 media/
+/data/

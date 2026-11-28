@@ -29,6 +29,13 @@ POLICY=$(echo "$OUT" | grep -oE "AgentSpendPolicy: 0x[0-9a-fA-F]{40}" | awk '{pr
 echo "AgentSpendPolicy deployed at $POLICY"
 POLICY=$POLICY AGENT=$AGENT PAYEE=$PAYEE MAX_PER_TX=$MAX_TX MAX_PER_DAY=$MAX_DAY HSK_RPC_URL=$RPC \
   forge script script/Setup.s.sol --rpc-url "$RPC" --broadcast --account "$ACCOUNT" --password-file "$PASS" --sender "$OWNER" >/dev/null
+# Publish the source on the explorer so judges can read it (best effort; never fails the deploy).
+if [ "$NET" = mainnet ]; then VURL=https://hashkey.blockscout.com/api/; else VURL=https://testnet-explorer.hsk.xyz/api/; fi
+if [ -z "${RPC_OVERRIDE:-}" ]; then
+  timeout 180 forge verify-contract "$POLICY" src/AgentSpendPolicy.sol:AgentSpendPolicy --chain-id "$WANT" --verifier blockscout \
+    --verifier-url "$VURL" --constructor-args "$(cast abi-encode 'constructor(address)' "$OWNER")" --watch >/dev/null 2>&1 \
+    && echo "source verified on ${VURL%/api/}" || echo "WARNING: explorer verification failed; retry later (see docs/DEPLOY.md)"
+fi
 cd ..
 sed -i "s|^SPEND_POLICY_ADDRESS=[^ #]*|SPEND_POLICY_ADDRESS=$POLICY|" "$ENV_FILE"
 echo "configured: canSpend(agent, payee, 1 unit) = $(cast call "$POLICY" 'canSpend(address,address,uint256)(bool,bytes4)' "$AGENT" "$PAYEE" 1 --rpc-url "$RPC" 2>/dev/null || echo '?')"

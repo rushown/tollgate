@@ -10,6 +10,6 @@ Done on Nov 25: live HSP client rewritten against the official docs (`docs/HSP_N
 | Nov 25 | Get HSP merchant access + docs; faucet tokens; check token name/version/decimals |
 | Nov 26 | `HSP_MODE=live` on testnet; fix `live.ts` TODOs; first real purchase with explorer link |
 | Nov 27 | ✅ (done Nov 25: `0x0f28C2116e2df76f017C9319752D1C2F10b18aC7`) Deploy + configure AgentSpendPolicy on testnet; run with `SPEND_POLICY_ADDRESS` set |
-| Nov 28 | Add ANTHROPIC_API_KEY; rehearse chat demo; tune prompts |
+| Nov 28 | ✅ VPS tunnel (fixed IP 162.35.99.74); full agentic dress rehearsal passes; go-live/hsp-check/network scripts; mainnet deploy tested on fork. Waiting: allowlist, ANTHROPIC_API_KEY, mainnet HSK |
 | Nov 29-30 | **Mainnet** deploy + verify; tiny mainnet purchase; record backup video |
 | Dec 1-2 | Push to GitHub, fill SUBMISSION.md, submit on DoraHacks |

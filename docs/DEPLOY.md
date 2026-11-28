@@ -37,9 +37,14 @@ Verify the contract on the explorer (Blockscout) so judges can read it.
    `SELLER_PUBLIC_URL` to that URL and register `<url>/webhooks/hsp` in the HSP console.
 4. `live.ts` follows the official docs; the only unverified part is the payer submit route (see `docs/HSP_NOTES.md`).
 
+For HSP Agentic Payment (the default), the one-command path is in [HANDOFF.md](HANDOFF.md): `npm run network -- mainnet`,
+`scripts/deploy-policy.sh mainnet` (also verifies the source on Blockscout), `npm run go-live`. Gas measured on a mainnet
+fork at 500 gwei: deploy + configure 0.32 HSK, each `recordSpend` 0.039 HSK.
+
 ## 4. Pre-demo checklist
-- [ ] `npm run check` green
-- [ ] One real testnet purchase with an explorer link
+- [x] `npm run check` green
+- [x] `npm run rehearse` green (full agentic flow on forks)
+- [ ] One real testnet purchase with an explorer link (`npm run go-live`, after allowlisting)
 - [ ] Mainnet contract deployed + verified; address in README and SUBMISSION
 - [ ] Mainnet purchase (tiny amount) recorded on-chain
 - [ ] Backup demo video recorded

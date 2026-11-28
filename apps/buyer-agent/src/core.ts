@@ -1,7 +1,8 @@
 import { privateKeyToAccount } from "viem/accounts";
 import type { Hex } from "viem";
 import { SignedTerms, verifyTerms, toUnits, fromUnits, emit, assertAuthorizationMatches, explorerTx, type BuyerConfig } from "@tollgate/shared";
-import { SellerHspProxy, AgenticHsp, type HspClient } from "@tollgate/hsp";
+import { SellerHspProxy, AgenticHsp, QuoteExpiredError, type HspClient, type PaymentRecord } from "@tollgate/hsp";
+import type { PaymentTerms } from "@tollgate/shared";
 import { checkPolicy, type Policy } from "./policy.js";
 import { decide } from "./decide.js";
 import { Chain } from "./onchain.js";
@@ -111,16 +112,58 @@ export function createBuyer(cfg: BuyerConfig) {
     // agentic: we (the payment agent) talk to HSP's official server directly; otherwise via the seller's merchant proxy,
     // derived from the allowlisted origin, never from the response.
     const hsp: HspClient = agentic ?? new SellerHspProxy(`${sellerOrigin}/hsp`, cfg.HSP_MODE as "mock" | "live");
-    const mandate = await hsp.createMandate(t, account.address);
-    assertAuthorizationMatches(mandate.typedData, t, account.address, undefined, agentic ? cfg.BUYER_MAX_FEE_BPS : 0);
-    await emit({ kind: "mandate", agent: AGENT, mandateId: mandate.mandateId });
-    const signature = await account.signTypedData(mandate.typedData as any) as Hex;
-    let rec = await hsp.executeMandate(mandate.mandateId, signature);
-    for (let i = 0; rec.status === "pending" && i < (agentic ? 90 : 45); i++) {
-      await new Promise((r) => setTimeout(r, agentic ? 3000 : 2000));
-      rec = await (agentic ? agentic.getPayment(rec.paymentId, t) : hsp.getPayment(rec.paymentId)).catch(() => rec);
+    let mandate = await hsp.createMandate(t, account.address);
+    let rec: PaymentRecord;
+    for (let attempt = 1; ; attempt++) {
+      assertAuthorizationMatches(mandate.typedData, t, account.address, undefined, agentic ? cfg.BUYER_MAX_FEE_BPS : 0);
+      if (agentic) { // the Gateway would fail on-chain anyway; say why before signing anything
+        const need = BigInt(String(mandate.typedData.message.value));
+        const have = await payChain.tokenBalance(t.asset);
+        if (have < need) throw new Error(`insufficient funds: buyer has ${human(have)} USDC on chain ${cfg.PAY_CHAIN_ID}, needs ${human(need)}`);
+      }
+      await emit({ kind: "mandate", agent: AGENT, mandateId: mandate.mandateId });
+      const signature = await account.signTypedData(mandate.typedData as any) as Hex;
+      try { rec = await hsp.executeMandate(mandate.mandateId, signature); break; }
+      catch (e) {
+        // Quote expired before anything was submitted: re-quote the same order and sign again (max 3 times).
+        if (agentic && e instanceof QuoteExpiredError && attempt < 3) { mandate = await agentic.reprepare(mandate.mandateId); continue; }
+        throw e;
+      }
+    }
+    rec = await waitSettled(hsp, rec, t);
+    if (rec.status === "pending") {
+      // Submitted but not confirmed yet: keep it, and finish it on the next run. Never pay again for it.
+      st.update((s) => { s.pending.push({ at: new Date().toISOString(), sellerOrigin, resource, paymentId: rec.paymentId, terms: t }); });
+      await emit({ kind: "error", agent: AGENT, message: `payment ${rec.paymentId} still settling; will be redeemed on the next run` });
+      return { pending: "payment submitted, still settling; it will be redeemed automatically", paymentId: rec.paymentId };
     }
     if (rec.status !== "settled") throw new Error(`payment ${rec.status}`);
+    return finish(sellerOrigin, resource, t, rec);
+  }
+
+  /** Poll HSP until settled/failed (agentic: up to 10 min; HSP says confirmations can take minutes). */
+  async function waitSettled(hsp: HspClient, rec: PaymentRecord, t: PaymentTerms): Promise<PaymentRecord> {
+    for (let i = 0; rec.status === "pending" && i < (agentic ? 120 : 45); i++) {
+      await new Promise((r) => setTimeout(r, agentic ? 5000 : 2000));
+      const prev = rec;
+      rec = await (agentic ? agentic.getPayment(rec.paymentId, t) : hsp.getPayment(rec.paymentId)).catch(() => prev);
+    }
+    return rec;
+  }
+
+  /** Earlier payments that were still settling: redeem the settled ones, drop failed or stale ones. */
+  async function resumePending() {
+    if (!agentic) return;
+    for (const p of [...st.get().pending]) {
+      const drop = () => st.update((s) => { s.pending = s.pending.filter((x) => x.paymentId !== p.paymentId); });
+      const rec = await agentic.getPayment(p.paymentId, p.terms).catch(() => undefined);
+      if (rec?.status === "settled") { drop(); await finish(p.sellerOrigin, p.resource, p.terms, rec).catch((e) => emit({ kind: "error", agent: AGENT, message: `resume ${p.paymentId}: ${(e as Error).message}` })); }
+      else if (rec?.status === "failed" || Date.now() - Date.parse(p.at) > 3_600_000) drop();
+    }
+  }
+
+  async function finish(sellerOrigin: string, resource: string, t: PaymentTerms, rec: PaymentRecord) {
+    const url = `${sellerOrigin}/api/${resource}`;
 
     // 5) Don't take anyone's word for it: verify the transfer on-chain (live mode).
     if (cfg.HSP_MODE !== "mock") {
@@ -139,7 +182,7 @@ export function createBuyer(cfg: BuyerConfig) {
   }
 
   function buy(sellerOrigin: string, resource: string, goal: string) {
-    const run = inFlight.then(() => buyOnce(sellerOrigin, resource, goal));
+    const run = inFlight.then(() => resumePending().catch(() => undefined)).then(() => buyOnce(sellerOrigin, resource, goal));
     inFlight = run.catch(() => undefined);
     return run.catch(async (e) => { await emit({ kind: "error", agent: AGENT, message: (e as Error).message }); return { error: (e as Error).message }; });
   }

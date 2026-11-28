@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { privateKeyToAccount } from "viem/accounts";
 import { verifyTypedData, type Hex } from "viem";
 import { assertAuthorizationMatches, type PaymentTerms } from "@tollgate/shared";
-import { AgenticHsp, prIdFor, splitPaymentId, normalizeTypedData } from "./agentic.js";
+import { AgenticHsp, prIdFor, splitPaymentId, normalizeTypedData, QuoteExpiredError } from "./agentic.js";
 import { McpClient, unwrapEnvelope, toolPayload, HspToolError } from "./mcp.js";
 
 const payer = privateKeyToAccount(("0x" + "11".repeat(32)) as Hex);
@@ -17,7 +17,8 @@ const terms = (): PaymentTerms => ({
   payTo: SELLER, asset: USDC, amount: "50000", chainId: 84532, expiresAt: Math.floor(Date.now() / 1000) + 300,
 } as PaymentTerms);
 
-type Tamper = Partial<{ orderPayTo: string; signTo: string; payloadTo: string; value: string; queryPr: string; status: string; sse: boolean }>;
+type Tamper = Partial<{ orderPayTo: string; signTo: string; payloadTo: string; value: string; queryPr: string; status: string; sse: boolean;
+  finalizeQuoteExpired: number; submit: "timeout" | "refuse"; quoteExpiresInMs: number; schemaFlowId: string }>;
 
 /** Fake HSP Agentic Payment server: same tool names and reply shapes as the live QA server. */
 function fakeHsp(tamper: Tamper = {}) {
@@ -33,9 +34,10 @@ function fakeHsp(tamper: Tamper = {}) {
     };
     if (!("id" in msg)) return new Response(null, { status: 202 });
     if (msg.method === "initialize") return reply({ protocolVersion: "2025-06-18", capabilities: {} });
-    if (msg.method === "tools/list") return reply({ tools: ["create_order", "get_order", "prepare_payment", "finalize_payment", "submit_payment", "query_payment"].map((name) => ({ name, inputSchema: { type: "object", properties: name === "create_order" ? { merchant_name: { type: "string" }, pay_to: { type: "string" }, cart_mandate: { type: "string" } } : undefined } })) });
+    if (msg.method === "tools/list") return reply({ tools: ["create_order", "get_order", "prepare_payment", "finalize_payment", "submit_payment", "query_payment"].map((name) => ({ name, inputSchema: { type: "object", properties: name === "create_order" ? { merchant_name: { type: "string" }, pay_to: { type: "string" }, cart_mandate: { type: "string" } } : name === "get_order" && tamper.schemaFlowId ? { [tamper.schemaFlowId]: { type: "string" } } : undefined } })) });
     const { name, arguments: args } = msg.params; calls.push({ tool: name, args });
     const ok = (data: unknown) => reply({ content: [{ type: "text", text: JSON.stringify({ code: 0, msg: "success", data }) }] });
+    const fail = (code: number, m: string) => reply({ isError: true, content: [{ type: "text", text: JSON.stringify({ code, msg: m }) }] });
     if (name === "create_order") {
       order = typeof args.cart_mandate === "string" ? JSON.parse(args.cart_mandate) : args.cart_mandate;
       return ok({ flow_id: "flow-123", payment_request_id: order.contents.payment_request.details.id, payment_url: "https://pay.example/flow/flow-123" });
@@ -51,10 +53,19 @@ function fakeHsp(tamper: Tamper = {}) {
         types: { EIP712Domain: [{ name: "name", type: "string" }, { name: "version", type: "string" }, { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" }],
           TransferWithAuthorization: [{ name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" }, { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" }] }, message };
       const payment_payload = { x402Version: 2, accepted: { amount: message.value, asset: USDC, network: "eip155:84532", payTo: message.to, scheme: "exact" }, payload: { authorization: { ...message, to: tamper.payloadTo ?? message.to }, signature: "" } };
-      return ok({ eip712, payment_payload, payment_mandate_contents: { payment_mandate_id: "x" }, cart_hash: "e1", token_total_raw: message.value });
+      const quote_expires_at = new Date(Date.now() + (tamper.quoteExpiresInMs ?? 600_000)).toISOString();
+      if (tamper.quoteExpiresInMs !== undefined) tamper.quoteExpiresInMs = 600_000; // only the first quote is stale
+      return ok({ eip712, payment_payload, payment_mandate_contents: { payment_mandate_id: "x" }, cart_hash: "e1", token_total_raw: message.value, quote_expires_at });
     }
-    if (name === "finalize_payment") return ok({ payment_mandate_json: JSON.stringify({ signed: args.signature }) });
-    if (name === "submit_payment") return ok({ status: "payment-submitted" });
+    if (name === "finalize_payment") {
+      if (tamper.finalizeQuoteExpired) { tamper.finalizeQuoteExpired--; return fail(30043, "quote expired"); }
+      return ok({ payment_mandate_json: JSON.stringify({ signed: args.signature }) });
+    }
+    if (name === "submit_payment") {
+      if (tamper.submit === "timeout") throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+      if (tamper.submit === "refuse") { tamper.status = "payment-required"; return fail(30001, "payment invalid"); }
+      return ok({ status: "payment-submitted" });
+    }
     if (name === "query_payment") return ok({ payment: { status: tamper.status ?? "payment-safe", tx_signature: TX, payment_request_id: tamper.queryPr ?? args.payment_request_id, to_pay_address: SELLER, payer_address: payer.address } });
     return reply({ isError: true, content: [{ type: "text", text: JSON.stringify({ code: 10003, msg: "no such tool" }) }] });
   }) as typeof fetch;
@@ -128,4 +139,48 @@ test("MCP helpers: envelopes, tool errors, ids", () => {
   assert.throws(() => splitPaymentId("no-separator"));
   assert.throws(() => splitPaymentId("a~b~c"));
   assert.throws(() => normalizeTypedData(undefined));
+});
+
+test("agentic HSP: stale quote is re-prepared before signing", async () => {
+  const { hsp, calls } = fakeHsp({ quoteExpiresInMs: 5_000 });
+  await hsp.createMandate(terms(), payer.address);
+  assert.equal(calls.filter((c) => c.tool === "prepare_payment").length, 2);
+});
+
+test("agentic HSP: quote expired at finalize -> QuoteExpiredError, re-prepare, then pays once", async () => {
+  const { hsp, calls } = fakeHsp({ finalizeQuoteExpired: 1 });
+  const t = terms();
+  let m = await hsp.createMandate(t, payer.address);
+  await assert.rejects(hsp.executeMandate(m.mandateId, await payer.signTypedData(m.typedData as any)), QuoteExpiredError);
+  m = await hsp.reprepare(m.mandateId);
+  const rec = await hsp.executeMandate(m.mandateId, await payer.signTypedData(m.typedData as any));
+  assert.equal(rec.status, "pending");
+  assert.equal(calls.filter((c) => c.tool === "submit_payment").length, 1);
+  await assert.rejects(hsp.reprepare(m.mandateId), /already submitted/); // never re-quote after a submission
+});
+
+test("agentic HSP: submit timeout is uncertain -> pending (poll, never resubmit)", async () => {
+  const { hsp } = fakeHsp({ submit: "timeout" });
+  const m = await hsp.createMandate(terms(), payer.address);
+  const rec = await hsp.executeMandate(m.mandateId, await payer.signTypedData(m.typedData as any));
+  assert.equal(rec.status, "pending");
+  await assert.rejects(hsp.executeMandate(m.mandateId, "0x00"), /unknown mandate/);
+});
+
+test("agentic HSP: definite submit refusal on an unpaid order fails fast", async () => {
+  const { hsp } = fakeHsp({ submit: "refuse" });
+  const m = await hsp.createMandate(terms(), payer.address);
+  await assert.rejects(hsp.executeMandate(m.mandateId, await payer.signTypedData(m.typedData as any)), /30001/);
+});
+
+test("agentic HSP: payment-timeout keeps polling (HSP is still processing)", async () => {
+  const t = terms();
+  assert.equal((await fakeHsp({ status: "payment-timeout" }).hsp.getPayment(`flow-123~${prIdFor(t.termsId)}`, t)).status, "pending");
+});
+
+test("MCP: a needed argument the live schema can't take is a loud error naming the live properties", async () => {
+  const { hsp } = fakeHsp({ schemaFlowId: "order_ref" });
+  await assert.rejects(hsp.createMandate(terms(), payer.address), /get_order: cannot map \[flow_id\].*order_ref/);
+  const ok = fakeHsp({ schemaFlowId: "flowId" }); // camelCase is mapped
+  await ok.hsp.createMandate(terms(), payer.address);
 });
