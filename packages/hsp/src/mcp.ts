@@ -4,10 +4,26 @@
  * notifications/initialized -> tools/list -> tools/call, JSON and SSE responses, and the Mcp-Session-Id header.
  * Every server reply is untrusted data: parsed and size-capped, never executed.
  */
+import { socksDispatcher } from "fetch-socks";
+import { fetch as undiciFetch } from "undici";
+
 const PROTOCOL_VERSION = "2025-06-18";
 const MAX_BODY = 2_000_000;
 
 export class McpError extends Error {}
+
+/**
+ * HSP_PROXY=socks5://127.0.0.1:1080 sends HSP calls through a SOCKS5 proxy, e.g. an SSH tunnel to a server whose
+ * fixed IP is on the HSP allowlist (`ssh -N -D 127.0.0.1:1080 user@server`). Only local proxies are accepted.
+ */
+export function proxiedFetch(proxy: string | undefined = process.env.HSP_PROXY): typeof fetch | undefined {
+  if (!proxy) return undefined;
+  const u = new URL(proxy);
+  if (!["socks5:", "socks:"].includes(u.protocol)) throw new McpError("HSP_PROXY must be socks5://host:port");
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(u.hostname)) throw new McpError("HSP_PROXY must be a local tunnel (127.0.0.1)");
+  const dispatcher = socksDispatcher({ type: 5, host: u.hostname.replace(/^\[|\]$/g, ""), port: Number(u.port || 1080) });
+  return ((url: string, init?: RequestInit) => undiciFetch(url, { ...(init as object), dispatcher } as never)) as unknown as typeof fetch;
+}
 /** tools/call returned isError, or the tool's {code,msg,data} envelope had a non-zero code. */
 export class HspToolError extends McpError {
   constructor(readonly code: string, message: string) { super(`HSP ${code}: ${message}`); }
@@ -57,6 +73,7 @@ export class McpClient {
   constructor(private url: string, private opts: { timeoutMs?: number; userAgent?: string; fetchImpl?: typeof fetch } = {}) {
     const u = new URL(url);
     if (u.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(u.hostname)) throw new McpError("MCP URL must be https");
+    if (!this.opts.fetchImpl) this.opts = { ...this.opts, fetchImpl: proxiedFetch() };
   }
 
   private async post(msg: Record<string, unknown>, timeoutMs?: number): Promise<{ result?: unknown } | undefined> {

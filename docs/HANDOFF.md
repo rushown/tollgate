@@ -26,6 +26,10 @@ Deadline: **Dec 3, 2026 13:00 KST**. Submit by Dec 2.
   Sepolia USDC; spending policy on HSK testnet. `.env.mock` = the old mock-mode config (for demos without network).
 - Buyer funded: 20 USDC on Base Sepolia, 0.1 HSK on HSK testnet.
 - IP `103.167.186.28` submitted on the QA Access sheet; waiting for allowlisting (server answers 403 until then).
+- **Fixed IP via VPS (Nov 28):** home IP is dynamic, so HSP calls now leave from the VPS `162.35.99.74` through an SSH
+  SOCKS tunnel (nothing installed on the VPS). `.env`: `HSP_PROXY=socks5://127.0.0.1:1080`, `HSP_TUNNEL_HOST=root@162.35.99.74`.
+  Before running seller/buyer: `npm run hsp-tunnel`, then `npm run hsp-check` (prints the exit IP and ACCESS OK / NO ACCESS).
+  Ask HashKey to allowlist **162.35.99.74**.
 - When allowlisted: `npm run seller`, `npm run buyer`, then `npm run buyer:cli -- rwa/discounts "find discounts"`.
   The result has `explorer` (Base Sepolia USDC transfer) and `policyTx` (HSK Chain recordSpend). Put both in SUBMISSION.md.
 

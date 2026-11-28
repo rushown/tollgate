@@ -13,14 +13,16 @@
     "buyer": "npm run dev -w @tollgate/buyer-agent",
     "buyer:cli": "npm run cli -w @tollgate/buyer-agent --",
     "evil-seller": "node --env-file=.env --import tsx scripts/evil-seller.ts",
-    "typecheck": "tsc -p packages/shared && tsc -p packages/hsp && tsc -p apps/seller-agent && tsc -p apps/buyer-agent && tsc --noEmit --module nodenext --moduleResolution nodenext --strict --skipLibCheck scripts/evil-seller.ts scripts/merchant-key.ts",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/hsp && tsc -p apps/seller-agent && tsc -p apps/buyer-agent && tsc --noEmit --module nodenext --moduleResolution nodenext --strict --skipLibCheck scripts/evil-seller.ts scripts/merchant-key.ts scripts/hsp-check.ts",
     "test": "node --import tsx --test 'packages/*/src/**/*.test.ts' 'apps/*/src/**/*.test.ts'",
     "contracts:setup": "cd contracts && forge install foundry-rs/forge-std --no-git",
     "contracts:build": "cd contracts && forge build",
     "contracts:test": "cd contracts && forge test -vv",
     "audit": "npm audit --omit=dev",
     "check": "npm run typecheck && npm test && npm run contracts:test && npm run audit",
-    "merchant-key": "node --env-file-if-exists=.env --import tsx scripts/merchant-key.ts"
+    "hsp-tunnel": "scripts/hsp-tunnel.sh",
+    "merchant-key": "node --env-file-if-exists=.env --import tsx scripts/merchant-key.ts scripts/hsp-check.ts",
+    "hsp-check": "node --env-file-if-exists=.env --import tsx scripts/hsp-check.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
