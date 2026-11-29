@@ -1,6 +1,6 @@
 # Demo video
 
-**File:** `media/tollgate-demo-narrated.mp4` (3:22, 1920×1080, 30 fps, H.264 + AAC, −16 LUFS, captions burned in;
+**File:** `media/tollgate-demo-narrated.mp4` (3:49, 1920×1080, 30 fps, H.264 + AAC, −16 LUFS, captions burned in;
 `media/tollgate-demo-narrated.srt` is the same captions as a separate file for YouTube).
 Narration: Kokoro-82M TTS (voice `am_michael`), generated locally.
 
@@ -11,7 +11,7 @@ adjust if it says otherwise**. The video was built against the usual DoraHacks/H
 
 | Requirement | This video |
 |---|---|
-| Short: ≤ 5 min (3 min ideal) | 3:22 |
+| Short: ≤ 5 min (3 min ideal) | 3:49 |
 | Public link (YouTube unlisted or public, or Loom) | upload `media/tollgate-demo-narrated.mp4`, add the `.srt` as captions |
 | English, clear audio, readable on a laptop | narrated + burned-in captions, 1080p, dashboard zoomed 130% |
 | Shows the **working product**, not just slides | 75 s of the live dashboard: 2 real purchases, a cap refusal, the pause switch |
