@@ -14,6 +14,7 @@ const buyer = createBuyer(cfg);
 const seller = cfg.BUYER_ALLOWED_SELLERS[0] ?? "http://localhost:8787";
 const EVENT_LOG = process.env.EVENT_LOG ?? "data/events.jsonl";
 const html = readFileSync(fileURLToPath(new URL("../public/index.html", import.meta.url)), "utf8");
+const rfqHtml = readFileSync(fileURLToPath(new URL("../public/rfq.html", import.meta.url)), "utf8");
 
 const app = new Hono();
 app.use("*", async (c, next) => {
@@ -32,6 +33,7 @@ const tokenOk = (got?: string) => {
 const requireAdmin = async (c: any, next: any) => (tokenOk(c.req.header("authorization")?.replace(/^Bearer /, "")) ? next() : c.json({ error: "unauthorized" }, 401));
 
 app.get("/", (c) => c.html(html));
+app.get("/rfq", (c) => c.html(rfqHtml)); // mocked institutional RFQ; settlement leg is real (via /api/buy)
 app.get("/api/status", (c) => c.json(buyer.status()));
 app.get("/api/catalog", async (c) => c.json(await buyer.listCatalog(seller)));
 

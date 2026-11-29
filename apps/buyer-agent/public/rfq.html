@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tollgate · Institutional RFQ</title>
+<style>
+  :root { --bg:#08090d; --panel:#0f1117; --panel2:#141720; --line:#1f2430; --line2:#2a3040; --text:#eef0f5; --muted:#8b93a7;
+    --gold:#f2b84b; --ok:#34d399; --bad:#f87171; --info:#8ab4ff; --mono: ui-monospace, Menlo, monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:14px; padding:14px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; } header a { color:var(--info); margin-left:auto; }
+  main { max-width:980px; margin:0 auto; padding:20px 16px; display:grid; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { margin:0 0 12px; font-size:15px; } .muted { color:var(--muted); font-size:12.5px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line2); color:var(--muted); margin-left:6px; }
+  .tag.mock { color:var(--gold); border-color:#5a4418; } .tag.live { color:var(--ok); border-color:#1d4a39; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; }
+  label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+  input, select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line2); border-radius:10px; padding:8px 12px; }
+  button { cursor:pointer; } button:hover { border-color:var(--gold); } button:disabled { opacity:.5; cursor:default; }
+  .steps { display:flex; gap:6px; flex-wrap:wrap; } .step { flex:1; min-width:120px; padding:8px 10px; border-radius:10px; border:1px solid var(--line2); color:var(--muted); font-size:12.5px; }
+  .step.done { color:var(--ok); border-color:#1d4a39; } .step.on { color:var(--gold); border-color:#5a4418; } .step.bad { color:var(--bad); border-color:#5a2424; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--muted); font-weight:500; } td.num { font-family:var(--mono); } tr.best td { color:var(--ok); }
+  pre { font-family:var(--mono); font-size:12px; white-space:pre-wrap; word-break:break-all; margin:0; color:var(--muted); }
+  a { color:var(--info); }
+</style>
+</head>
+<body>
+<header><h1>Institutional RFQ → HSP settlement</h1><span id="net" class="tag"></span><a href="/">← Agent dashboard</a></header>
+<main>
+  <div class="card">
+    <div class="steps" id="steps"></div>
+    <p class="muted">Steps 1–3 are a mocked dealer RFQ (no HTP / institutional platform API is available for the hackathon). Step 4 is real: accepting a quote settles through HSP on testnet, behind the same on-chain spend policy as the agent.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. Request for quote <span class="tag mock">mock</span></h2>
+    <form id="rfq">
+      <label>Side<select id="side"><option>BUY</option><option>SELL</option></select></label>
+      <label>Asset<select id="asset"><option>HSK</option><option>BTC</option><option>ETH</option><option>Tokenized T-Bill</option></select></label>
+      <label>Quantity<input id="qty" type="number" min="0" step="any" value="10000" /></label>
+      <label>Settle in<select disabled><option>USDC via HSP</option></select></label>
+      <button id="send">Request quotes</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>2. Dealer quotes <span class="tag mock">mock</span> <span id="ttl" class="muted"></span></h2>
+    <div id="quotes" class="muted">No RFQ sent yet.</div>
+  </div>
+
+  <div class="card">
+    <h2>3–4. Acceptance &amp; settlement <span class="tag live">real · HSP testnet</span></h2>
+    <div id="settle" class="muted">Accept a quote to settle it.</div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const STEPS = ["1. RFQ sent", "2. Quotes received", "3. Quote accepted", "4. Settled via HSP"];
+function setStep(n, bad) { $("steps").innerHTML = STEPS.map((s, i) => `<div class="step ${i < n ? "done" : i === n ? (bad ? "bad" : "on") : ""}">${s}</div>`).join(""); }
+setStep(0);
+function token() { let t = sessionStorage.getItem("tollgate-admin"); if (!t) { t = prompt("Owner admin token (BUYER_ADMIN_TOKEN in .env):") || ""; sessionStorage.setItem("tollgate-admin", t); } return t; }
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(body ? { authorization: "Bearer " + token() } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { sessionStorage.removeItem("tollgate-admin"); throw new Error("Wrong admin token, try again"); }
+  return r.json();
+}
+const MID = { HSK: 0.52, BTC: 96500, ETH: 3450, "Tokenized T-Bill": 100.02 };
+const DEALERS = ["Dealer A (OTC desk)", "Dealer B (market maker)", "Dealer C (prime broker)"];
+let rfq = null, quotes = [], timer = null, settlement = null;
+
+api("/api/status").then((s) => { $("net").textContent = "HSP " + s.hsp + " · chain " + (s.payChainId ?? s.chainId); $("net").className = "tag " + (s.hsp === "mock" ? "mock" : "live"); }).catch(() => {});
+// The real settlement leg: cheapest seller resource, so the testnet transfer stays tiny.
+api("/api/catalog").then((items) => { settlement = items.slice().sort((a, b) => Number(a.price) - Number(b.price))[0]; }).catch(() => {});
+
+$("rfq").onsubmit = (ev) => {
+  ev.preventDefault();
+  const qty = Number($("qty").value); if (!(qty > 0)) return;
+  rfq = { id: "RFQ-" + Date.now().toString(36).toUpperCase(), side: $("side").value, asset: $("asset").value, qty };
+  setStep(1); $("quotes").textContent = "Waiting for dealers…"; $("settle").textContent = "Accept a quote to settle it.";
+  setTimeout(() => {
+    const mid = MID[rfq.asset], sign = rfq.side === "BUY" ? 1 : -1;
+    quotes = DEALERS.map((d, i) => ({ dealer: d, price: +(mid * (1 + sign * (0.0008 + Math.random() * 0.002 + i * 0.0003))).toPrecision(6) }));
+    const best = rfq.side === "BUY" ? Math.min(...quotes.map((q) => q.price)) : Math.max(...quotes.map((q) => q.price));
+    $("quotes").innerHTML = `<p class="muted">${esc(rfq.id)} · ${esc(rfq.side)} ${rfq.qty.toLocaleString()} ${esc(rfq.asset)}</p><table><tr><th>Dealer</th><th>Price (USDC)</th><th>Notional (USDC)</th><th></th></tr>` +
+      quotes.map((q, i) => `<tr class="${q.price === best ? "best" : ""}"><td>${esc(q.dealer)}${q.price === best ? " ★ best" : ""}</td><td class="num">${q.price}</td><td class="num">${(q.price * rfq.qty).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td><td><button data-q="${i}">Accept</button></td></tr>`).join("") + "</table>";
+    document.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => accept(quotes[b.dataset.q]));
+    setStep(2);
+    let left = 30; clearInterval(timer);
+    timer = setInterval(() => { left--; $("ttl").textContent = `quotes expire in ${left}s`;
+      if (left <= 0) { clearInterval(timer); $("ttl").textContent = "quotes expired, request again"; document.querySelectorAll("[data-q]").forEach((b) => b.disabled = true); } }, 1000);
+  }, 900);
+};
+
+async function accept(q) {
+  clearInterval(timer); $("ttl").textContent = ""; document.querySelectorAll("[data-q]").forEach((b) => b.disabled = true);
+  if (!settlement) { $("settle").textContent = "Seller agent offline. Start it with npm run seller."; return; }
+  setStep(3);
+  const notional = (q.price * rfq.qty).toFixed(2);
+  $("settle").innerHTML = `<p>Accepted <b>${esc(q.dealer)}</b> @ ${q.price}. Notional ${Number(notional).toLocaleString()} USDC (mock).</p>
+    <p class="muted">Settling on testnet via HSP: ${esc(settlement.price)} USDC demo amount (scaled down; testnet funds), checked against the on-chain spend policy…</p>`;
+  try {
+    const r = await api("/api/buy", { resource: settlement.id, goal: `Settle ${rfq.id}: ${rfq.side} ${rfq.qty} ${rfq.asset} @ ${q.price} with ${q.dealer}` });
+    const bad = r.refused || r.error || r.declined;
+    setStep(bad ? 3 : 4, !!bad);
+    $("settle").innerHTML += bad ? `<p style="color:var(--bad)">Settlement stopped: ${esc(bad)}</p>`
+      : `<p style="color:var(--ok)">${r.pending ? "Payment submitted, still settling." : "Settled."}</p>
+         ${r.explorer ? `<p>HSP payment tx: <a href="${esc(r.explorer)}" target="_blank" rel="noopener">view on explorer ↗</a></p>` : ""}
+         ${r.policyTx ? `<p>Policy record on HSK Chain: <a href="${esc(r.policyTx)}" target="_blank" rel="noopener">view ↗</a></p>` : ""}
+         <details><summary class="muted">Settlement receipt</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
+  } catch (e) { setStep(3, true); $("settle").innerHTML += `<p style="color:var(--bad)">${esc(e.message)}</p>`; }
+}
+</script>
+</body>
+</html>

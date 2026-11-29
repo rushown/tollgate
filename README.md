@@ -15,6 +15,10 @@ out-spent, out-tricked or prompt-injected.
   on-chain.
 - The owner talks to the agent ("find RWA discounts", "cap me at 0.2/day", "pause") from a live dashboard that
   streams every step.
+- **Institutional RFQ** (`/rfq` on the buyer dashboard): request a quote, compare dealer quotes, accept the best,
+  then **settle it for real through HSP on testnet**, behind the same on-chain spend policy. The RFQ and dealer
+  quotes are a mockup (no HTP / institutional platform API is available for the hackathon, as the organizers
+  confirmed); only the settlement leg is real, using a scaled-down demo amount on testnet.
 
 ```
  Buyer agent (Claude + wallet)        Seller agent (HSP merchant)          HSP Gateway / HSK Chain
@@ -58,6 +62,19 @@ npm run stop
 ```
 The server is IP-allowlisted: `HSP_PROXY` + `npm run hsp-tunnel` send only the HSP calls through a fixed-IP server.
 
+## Institutional RFQ flow
+
+Open `http://localhost:<BUYER_PORT>/rfq` (or "Institutional RFQ →" in the dashboard header).
+
+| Step | What happens | Real or mock |
+|---|---|---|
+| 1. Request for quote | pick side, asset (HSK, BTC, ETH, tokenized T-Bill), quantity | mock |
+| 2. Dealer quotes | three dealers quote, best price highlighted, 30 s expiry | mock |
+| 3. Accept | owner accepts one quote | mock |
+| 4. Settle | buyer agent runs the full payment path: signed terms → rules → on-chain `AgentSpendPolicy` → HSP mandate → settlement → on-chain check; explorer links shown | **real (HSP, testnet)** |
+
+The trade notional is display-only; the testnet settlement pays the seller's per-call price (a few cents of USDC).
+
 ## What the smoke test proves
 
 | # | Scenario | Result |
@@ -85,8 +102,10 @@ packages/hsp/           HspClient: MockHsp (real sig checks) · LiveHsp (merchan
                         SellerHspProxy · webhook HMAC verification
 apps/seller-agent/      402 quotes, payment verification, HSP merchant proxy, webhook, RWA Lens catalog
 apps/buyer-agent/       policy.ts → onchain.ts → decide.ts (Claude) → core.ts (pay) · chat.ts · server.ts + dashboard
+                        public/rfq.html (institutional RFQ mockup; settlement via HSP)
 scripts/                smoke.sh (e2e), evil-seller.ts (attack demo), rehearse.sh + fake-hsp.ts (agentic dress
                         rehearsal), go-live.sh, hsp-check.ts, hsp-tunnel.sh, deploy-policy.sh, use-network.sh
+scripts/video/          narrated demo video: Kokoro TTS + Playwright recording + ffmpeg (make.sh; see docs/VIDEO.md)
 docs/                   DEPLOY.md (testnet → mainnet), DEMO.md, PLAN.md, SUBMISSION.md
 ```
 
