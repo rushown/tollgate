@@ -1,0 +1,62 @@
+[
+ {
+  "id": "s01",
+  "kind": "slide",
+  "say": "This is Tollgate, our entry for the HashKey Chain Horizon Hackathon, track two: agent payments and agent-to-agent settlement over H S P."
+ },
+ {
+  "id": "s02",
+  "kind": "slide",
+  "say": "AI agents are starting to buy data and services from each other, and H S P gives them payment rails. But an agent holding a wallet is a liability. It can overspend, be tricked by a malicious seller, or be prompt-injected. Tollgate makes agent payments safe by default."
+ },
+ {
+  "id": "s03",
+  "kind": "slide",
+  "say": "Here is the flow. The buyer agent calls the seller's API, and gets back H T T P four oh two, payment required, with payment terms signed by the seller. The buyer checks that signature, then its hard spending rules: allowed sellers, a per-purchase cap, a daily cap, expiry, and replay protection. Next, the AgentSpendPolicy contract on H S K Chain must also agree. Claude can veto a purchase that is not worth it, but it can never raise a limit."
+ },
+ {
+  "id": "s04",
+  "kind": "slide",
+  "say": "Then the buyer turns the terms into an H S P payment mandate. Before signing, it checks that the exact transfer it is asked to sign matches the approved terms: recipient, amount, token, and chain. It signs the E I P thirty-oh-oh-nine authorization, and H S P settles it on-chain. The seller releases the data only after H S P confirms payment. The buyer verifies the token transfer itself, and records the spend on H S K Chain."
+ },
+ {
+  "id": "s04r",
+  "kind": "dash",
+  "say": "First, the institutional flow. Institutions request quotes from dealers and accept one. There is no public R F Q API for this hackathon, so the request and the dealer quotes are a mockup. We ask to buy ten thousand H S K, three dealers answer, and we accept the best price. The settlement is real: the agent pays through H S P, behind the same on-chain spend policy. On testnet, it settles a scaled-down demo amount."
+ },
+ {
+  "id": "s05",
+  "kind": "dash",
+  "say": "This is the owner's dashboard. On the left, today's budget, the hard limits, and the on-chain policy status. In the middle, every purchase as a step-by-step card. On the right, the owner can talk to the agent in plain English. In this recording, H S P is a local stand-in running on forked chains, with real wallets and the real policy contract. The same code talks to HashKey's official H S P server."
+ },
+ {
+  "id": "s06",
+  "kind": "dash",
+  "say": "Let's buy the R W A discounts feed. Watch each step: the signed quote, the spending rules, the on-chain policy, the decision, the H S P mandate, the signature, settlement, and finally live tokenized real-world-asset data."
+ },
+ {
+  "id": "s07",
+  "kind": "dash",
+  "say": "A third purchase goes through too. For this demo the daily cap is seventeen cents, so the next purchase would cross it, and the agent refuses. A refusal is final, and the spend survives restarts."
+ },
+ {
+  "id": "s08",
+  "kind": "dash",
+  "say": "The owner can pause the agent at any time. Now every purchase is refused, whatever the agent is told."
+ },
+ {
+  "id": "s09",
+  "kind": "term",
+  "say": "We also attack it. A malicious seller signs terms that pay an attacker: refused, payee not allowlisted. A compromised payment proxy asks the agent to sign a transfer to the attacker: it refuses to sign. Replayed payments, forged payment I Ds, and edited prices are all rejected by the seller."
+ },
+ {
+  "id": "s10",
+  "kind": "slide",
+  "say": "On H S K Chain, the AgentSpendPolicy contract enforces the payee allowlist, per-transaction and daily caps, and a kill switch, and it logs every spend as an audit trail. The project ships with fifty-six TypeScript tests, ten Foundry tests including a fuzz test, and an end-to-end dress rehearsal of the H S P agentic payment flow."
+ },
+ {
+  "id": "s11",
+  "kind": "slide",
+  "say": "Tollgate. Agents that pay agents, safely. Next, a multi-seller marketplace with per-seller budgets. Thanks for watching."
+ }
+]

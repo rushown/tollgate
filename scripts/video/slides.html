@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tollgate slides</title>
+<style>
+:root{--bg:#08090d;--panel:#0f1117;--panel2:#141720;--line:#1f2430;--line2:#2a3040;--text:#eef0f5;--muted:#8b93a7;--dim:#5d6578;--gold:#f2b84b;--ok:#34d399;--bad:#f87171;--info:#8ab4ff;--violet:#b9a1ff;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+background-image:radial-gradient(1600px 700px at 5% -10%,#1d1709 0%,transparent 60%),radial-gradient(1200px 600px at 110% 0%,#0d1526 0%,transparent 60%)}
+.s{display:none;position:absolute;inset:0;padding:110px 140px}
+.s.on{display:flex;flex-direction:column}
+.logo{width:96px;height:96px;border-radius:24px;background:linear-gradient(135deg,var(--gold),#c47f17);display:grid;place-items:center;color:#1a1204;font-weight:800;font-size:56px;box-shadow:0 0 80px #f2b84b44}
+h1{font-size:120px;margin:40px 0 10px;letter-spacing:-2px}
+h2{font-size:64px;margin:0 0 50px;letter-spacing:-1px}
+.lead{font-size:44px;color:var(--muted);max-width:1500px;line-height:1.35}
+.kicker{color:var(--gold);font-size:28px;letter-spacing:3px;text-transform:uppercase;font-weight:600}
+.pills{display:flex;gap:18px;margin-top:60px;flex-wrap:wrap}
+.pill{font-size:28px;padding:12px 26px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.pill.g{color:var(--gold);border-color:#5a4418}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:40px}
+.card b{display:block;font-size:38px;margin-bottom:14px}
+.card span{font-size:30px;color:var(--muted);line-height:1.4}
+.bad{color:var(--bad)}.ok{color:var(--ok)}.gold{color:var(--gold)}.info{color:var(--info)}
+.flow{display:flex;flex-direction:column;gap:18px}
+.step{display:flex;align-items:center;gap:28px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 30px;font-size:32px}
+.n{flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:28px;background:#1a2233;color:var(--info)}
+.step.g .n{background:#3a2d12;color:var(--gold)}
+.step.o .n{background:#0f2e23;color:var(--ok)}
+.step small{color:var(--muted);font-size:26px;margin-left:auto;font-family:var(--mono)}
+.term{background:#05060a;border:1px solid var(--line2);border-radius:20px;padding:36px 44px;font-family:var(--mono);font-size:27px;line-height:1.55;white-space:pre}
+.term .c{color:var(--dim)} .term .r{color:var(--bad)}
+.addr{font-family:var(--mono);font-size:34px;color:var(--gold);margin:16px 0 0}
+.stats{display:flex;gap:36px;margin-top:50px}
+.stat{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:36px 40px}
+.stat .big{font-size:84px;font-weight:700;color:var(--ok)} .stat .l{font-size:30px;color:var(--muted)}
+</style></head><body>
+
+<section class="s" id="s01" style="justify-content:center">
+  <div class="logo">T</div>
+  <h1>Tollgate</h1>
+  <div class="lead">Agents that pay agents, safely: pay-per-call between AI agents over HSP, with spending rules the agent can't break.</div>
+  <div class="pills"><span class="pill g">HashKey Chain Horizon Hackathon</span><span class="pill g">Track 2 · Agent Payments &amp; A2A Settlement (HSP)</span></div>
+</section>
+
+<section class="s" id="s02" style="justify-content:center">
+  <div class="kicker">The problem</div>
+  <h2 style="margin-top:20px">An agent with a wallet is a liability</h2>
+  <div class="grid3">
+    <div class="card"><b class="bad">Overspends</b><span>Loops, bugs or a bad plan drain the wallet one call at a time.</span></div>
+    <div class="card"><b class="bad">Gets tricked</b><span>A malicious seller or proxy swaps the recipient or the price.</span></div>
+    <div class="card"><b class="bad">Gets prompt-injected</b><span>Text in a response talks the model into "raise my limit".</span></div>
+  </div>
+  <div class="lead" style="margin-top:60px">Tollgate puts hard rules between the agent and its wallet, off-chain <span class="gold">and</span> on HSK Chain.</div>
+</section>
+
+<section class="s" id="s03">
+  <div class="kicker">How it works · 1/2</div>
+  <h2 style="margin-top:16px">Quote, then four independent checks</h2>
+  <div class="flow">
+    <div class="step"><div class="n">1</div>Buyer calls the seller's API: <b>HTTP 402</b> + payment terms signed by the seller<small>EIP-191</small></div>
+    <div class="step"><div class="n">2</div>Verify the seller's signature on the terms<small>termsId, expiry</small></div>
+    <div class="step"><div class="n">3</div>Hard rules: seller &amp; payee allowlist, per-purchase cap, daily cap, replay<small>off-chain</small></div>
+    <div class="step g"><div class="n">4</div><span><b class="gold">AgentSpendPolicy.canSpend</b> on HSK Chain must agree</span><small>on-chain</small></div>
+    <div class="step"><div class="n">5</div>Claude decides if it's worth it: <b>veto only</b>, can never raise a limit<small>LLM</small></div>
+  </div>
+</section>
+
+<section class="s" id="s04">
+  <div class="kicker">How it works · 2/2</div>
+  <h2 style="margin-top:16px">Pay through HSP, then verify everything</h2>
+  <div class="flow">
+    <div class="step g"><div class="n">6</div>Terms become an <b class="gold">&nbsp;HSP Payment Mandate&nbsp;</b> (Cart Mandate → order)<small>HSP</small></div>
+    <div class="step"><div class="n">7</div>Check the typed data to sign == approved terms: recipient, amount, token, chain<small>EIP-712</small></div>
+    <div class="step g"><div class="n">8</div>Sign the EIP-3009 authorization; <b class="gold">&nbsp;HSP settles it on-chain</b><small>USDC</small></div>
+    <div class="step o"><div class="n">9</div>Seller releases data only after HSP confirms payment<small>query_payment</small></div>
+    <div class="step o"><div class="n">10</div>Buyer verifies the Transfer log itself, then <b>recordSpend</b> on HSK Chain<small>audit trail</small></div>
+  </div>
+</section>
+
+<section class="s" id="s09">
+  <div class="kicker">Attack tests · scripts/smoke.sh (real output)</div>
+  <h2 style="margin-top:16px">Every attack is refused</h2>
+  <div class="term"><span class="c">== 1. evil seller: terms signed by attacker, payTo swapped</span>
+<span class="r">{"refused": "payTo not allowlisted"}</span>
+<span class="c">== 2. evil HSP proxy asks the agent to sign a transfer to the attacker</span>
+<span class="r">{"error": "refusing to sign: recipient mismatch"}</span>
+<span class="c">== 5. over the daily cap  /  5b. after a restart</span>
+<span class="r">{"refused": "exceeds daily cap"}  {"refused": "exceeds daily cap"}</span>
+<span class="c">== 6. replay a used paymentId   == 7. forged paymentId</span>
+<span class="r">{"error":"payment already used"}  {"error":"payment not found"}</span>
+<span class="c">== 8. buyer edits the price before creating the mandate</span>
+<span class="r">{"error":"terms not issued by this seller"}</span>
+<span class="c">== 9. chat / admin without token</span>
+<span class="r">POST /api/chat no token -> 401</span></div>
+</section>
+
+<section class="s" id="s10" style="justify-content:center">
+  <div class="kicker">On-chain + tests</div>
+  <h2 style="margin-top:16px">AgentSpendPolicy on HSK Chain</h2>
+  <div class="lead">Payee allowlist · per-tx cap · daily cap · kill switch · two-step owner · <span class="gold">SpendRecorded</span> audit events</div>
+  <div class="addr" id="addr">__ADDR__</div>
+  <div class="lead" style="font-size:30px;margin-top:8px" id="net">__NET__</div>
+  <div class="stats">
+    <div class="stat"><div class="big">56</div><div class="l">TypeScript tests</div></div>
+    <div class="stat"><div class="big">10</div><div class="l">Foundry tests incl. fuzz</div></div>
+    <div class="stat"><div class="big">9/9</div><div class="l">attack scenarios refused</div></div>
+    <div class="stat"><div class="big">E2E</div><div class="l">HSP agentic dress rehearsal</div></div>
+  </div>
+</section>
+
+<section class="s" id="s11" style="justify-content:center;align-items:center;text-align:center">
+  <div class="logo">T</div>
+  <h1>Tollgate</h1>
+  <div class="lead">Agents that pay agents, safely.</div>
+  <div class="lead" style="font-size:34px;margin-top:40px">Next: a multi-seller marketplace with per-seller budgets</div>
+  <div class="pills" style="justify-content:center"><span class="pill g">HSP</span><span class="pill g">HSK Chain</span><span class="pill">Claude</span><span class="pill">EIP-3009</span></div>
+</section>
+
+<script>
+const q=new URLSearchParams(location.search);
+document.getElementById(q.get("s")||"s01").classList.add("on");
+if(q.get("addr")) document.getElementById("addr").textContent=q.get("addr");
+if(q.get("net")) document.getElementById("net").textContent=q.get("net");
+</script>
+</body></html>

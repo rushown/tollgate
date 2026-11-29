@@ -1,0 +1,7 @@
+{
+  "name": "tollgate-video",
+  "private": true,
+  "type": "module",
+  "description": "Narrated demo video pipeline (Kokoro TTS + Playwright + ffmpeg). Not part of the app workspaces.",
+  "dependencies": { "kokoro-js": "^1.2.1" }
+}

@@ -1,0 +1,13 @@
+node_modules/
+package-lock.json
+audio/
+audio_raw/
+clips/
+dash/
+slides/
+check/
+stackw/
+*.mp4
+*.srt
+sched.json
+stack.out
