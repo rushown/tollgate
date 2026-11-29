@@ -5,8 +5,18 @@
 Tollgate lets an AI agent **buy data from another AI agent, per call, over HSP**, with an owner who can't be
 out-spent, out-tricked or prompt-injected.
 
-- The **seller agent** is an HSP merchant selling live tokenized-RWA analytics (from [RWA Lens](../rwa-lens)). Unpaid
-  requests get **HTTP 402** with **signed payment terms**.
+| | |
+|---|---|
+| **Demo video** | https://youtu.be/olgaSwmH0sk (3:49, narrated, captions) |
+| **HSK Chain mainnet** | `AgentSpendPolicy` at [`0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05`](https://hsk.blockscout.com/address/0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05) (chain 177) |
+| **Example mainnet payment tx** | <tx link, or delete this row if there isn't one> |
+| **Security** | [SECURITY.md](SECURITY.md): 13 threats mapped to defences, 66 automated tests incl. fuzz |
+
+## What it does
+
+- The **seller agent** is an HSP merchant selling live tokenized-RWA analytics (from RWA Lens, a separate data
+  service; if it isn't running, the seller falls back to a clearly labelled sample). Unpaid requests get
+  **HTTP 402** with **signed payment terms**.
 - The **buyer agent** checks those terms against **hard spending rules, enforced off-chain *and* by an on-chain
   `AgentSpendPolicy` contract on HSK Chain**. It then asks Claude whether the purchase is worth it, turns the terms
   into an **HSP Payment Mandate**, checks exactly what it's being asked to sign (EIP-3009), signs it, and pays through
@@ -16,9 +26,23 @@ out-spent, out-tricked or prompt-injected.
 - The owner talks to the agent ("find RWA discounts", "cap me at 0.2/day", "pause") from a live dashboard that
   streams every step.
 - **Institutional RFQ** (`/rfq` on the buyer dashboard): request a quote, compare dealer quotes, accept the best,
-  then **settle it for real through HSP on testnet**, behind the same on-chain spend policy. The RFQ and dealer
+  then **settle it through HSP on testnet**, behind the same on-chain spend policy. The RFQ and dealer
   quotes are a mockup (no HTP / institutional platform API is available for the hackathon, as the organizers
   confirmed); only the settlement leg is real, using a scaled-down demo amount on testnet.
+
+## Status (what is real today)
+
+| Piece | Status |
+|---|---|
+| Code and tests | `npm run check` green: typecheck, 56 TypeScript + 10 Foundry tests (incl. fuzz), 0 vulnerabilities |
+| Policy contract | **Deployed on HSK Chain mainnet** (address above); also on HSK testnet |
+| Full payment flow | **Rehearsed end to end** (`npm run rehearse`) with the real buyer and seller code against an HSP stand-in on anvil forks of Base Sepolia and HSK testnet |
+| Live HSP Gateway | The client follows the official HashKey docs. The HSP server is IP-allowlisted; live calls are <pending allowlisting of our server / working, see docs/LIVE_RUNS.md> |
+| Demo video | The dashboard portion is recorded on the rehearsal stack (forked chains); the narration says so |
+
+What is and isn't confirmed about HSP is in [docs/HSP_NOTES.md](docs/HSP_NOTES.md).
+
+## How a purchase works
 
 ```
  Buyer agent (Claude + wallet)        Seller agent (HSP merchant)          HSP Gateway / HSK Chain
@@ -38,24 +62,33 @@ out-spent, out-tricked or prompt-injected.
                           ◀──────────  200 + data
 ```
 
-## Run it (mock HSP, no funds needed)
+## Try it
+
+### Fastest: dress rehearsal (no funds, no allowlist)
 
 ```bash
 npm install && npm run contracts:setup
 cp .env.example .env     # fill keys (cast wallet new), BUYER_ADMIN_TOKEN (openssl rand -hex 24), ANTHROPIC_API_KEY
-(cd ../rwa-lens && npm run dev:api)     # data source (or leave it off: seller falls back to a labelled sample)
+npm run rehearse         # HSP stand-in + anvil forks of Base Sepolia and HSK Chain, full flow end to end
+npm run stop
+```
+
+### Mock HSP, run the services yourself
+
+```bash
 npm run seller                           # :8787 seller agent / HSP merchant
 npm run buyer                            # :8788 dashboard + chat → open http://localhost:8788
 npm run buyer:cli -- rwa/discounts "find arbitrage leads"   # one-shot purchase
 ```
 
+Optional: run RWA Lens as the live data source. Without it the seller serves a labelled sample.
+
 `npm run check` runs typecheck, 56 TS tests, 10 Foundry tests (including a fuzz test) and `npm audit`.
 `scripts/smoke.sh` runs the full flow end to end, including the attacks below.
 
-## Run it on HSP Agentic Payment (HashKey's official server)
+### On HSP Agentic Payment (HashKey's official server)
 
 ```bash
-npm run rehearse     # dress rehearsal, no funds/allowlist: HSP stand-in + anvil forks of Base Sepolia and HSK Chain
 npm run hsp-check    # can we reach HSP? prints the live tool schemas, checks our chain + token are supported
 npm run go-live      # tunnel -> checks -> RWA Lens, seller, buyer -> one real purchase, links saved to docs/LIVE_RUNS.md
 npm run stop
@@ -71,7 +104,7 @@ Open `http://localhost:<BUYER_PORT>/rfq` (or "Institutional RFQ →" in the dash
 | 1. Request for quote | pick side, asset (HSK, BTC, ETH, tokenized T-Bill), quantity | mock |
 | 2. Dealer quotes | three dealers quote, best price highlighted, 30 s expiry | mock |
 | 3. Accept | owner accepts one quote | mock |
-| 4. Settle | buyer agent runs the full payment path: signed terms → rules → on-chain `AgentSpendPolicy` → HSP mandate → settlement → on-chain check; explorer links shown | **real (HSP, testnet)** |
+| 4. Settle | buyer agent runs the full payment path: signed terms → rules → on-chain `AgentSpendPolicy` → HSP mandate → settlement → on-chain check; explorer links shown | **real settlement path (HSP, testnet)** |
 
 The trade notional is display-only; the testnet settlement pays the seller's per-call price (a few cents of USDC).
 
@@ -106,11 +139,11 @@ apps/buyer-agent/       policy.ts → onchain.ts → decide.ts (Claude) → core
 scripts/                smoke.sh (e2e), evil-seller.ts (attack demo), rehearse.sh + fake-hsp.ts (agentic dress
                         rehearsal), go-live.sh, hsp-check.ts, hsp-tunnel.sh, deploy-policy.sh, use-network.sh
 scripts/video/          narrated demo video: Kokoro TTS + Playwright recording + ffmpeg (make.sh; see docs/VIDEO.md)
-docs/                   DEPLOY.md (testnet → mainnet), DEMO.md, PLAN.md, SUBMISSION.md
+docs/                   DEPLOY.md (testnet → mainnet), DEMO.md, VIDEO.md, SUBMISSION.md
 ```
 
 ## Going live
-See **[docs/DEPLOY.md](docs/DEPLOY.md)** and the step-by-step **[docs/HANDOFF.md](docs/HANDOFF.md)**. The live HSP
-client follows the official HashKey Merchant docs; what is and isn't confirmed is in [docs/HSP_NOTES.md](docs/HSP_NOTES.md).
+See **[docs/DEPLOY.md](docs/DEPLOY.md)** for the testnet → mainnet steps. The live HSP client follows the official
+HashKey Merchant docs; what is and isn't confirmed is in [docs/HSP_NOTES.md](docs/HSP_NOTES.md).
 
 Security model: **[SECURITY.md](SECURITY.md)**.
