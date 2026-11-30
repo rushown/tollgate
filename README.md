@@ -7,7 +7,7 @@ out-spent, out-tricked or prompt-injected.
 
 | | |
 |---|---|
-| **Demo video** | https://youtu.be/olgaSwmH0sk (narrated, captions) |
+| **Demo video** | https://youtu.be/XScEmXtBDIQ (4:16, narrated, captions) |
 | **HSK Chain mainnet** | `AgentSpendPolicy` at [`0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05`](https://hsk.blockscout.com/address/0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05) (chain 177) |
 | **Live HSP payment (QA rail, Base Sepolia)** | [`0xdc62…0509`](https://sepolia.basescan.org/tx/0xdc6246628ec1bd81bc3fefccf9878def9d22be78d919b101964d7933ce960509): 0.05 USDC settled through the official HSP Agentic Payment server |
 | **Policy spend recorded on HSK mainnet** | [`0x4082…2004`](https://hashkey.blockscout.com/tx/0x408276f64860588ef353438d974bd273864fc6b023ee335c60a7bf3d5e8d2004) (block 30847160) |

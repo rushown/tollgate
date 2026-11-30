@@ -10,6 +10,6 @@
 - **Spend recorded on HSK Chain mainnet by the policy contract:** https://hashkey.blockscout.com/tx/0x408276f64860588ef353438d974bd273864fc6b023ee335c60a7bf3d5e8d2004
 - **Honest scope:** payments settle on HSP's QA rail (the one HashKey provides to hackathon teams), not real-money production HSP; the spend policy is on HSK mainnet. The institutional RFQ quotes are a mockup; only settlement is real.
 - **Security highlights:** see SECURITY.md (13 threats → defences; 66 automated tests incl. fuzz, plus an end-to-end dress rehearsal; attack demo)
-- **Demo video:** https://youtu.be/olgaSwmH0sk (to be replaced with the new cut, see below)
+- **Demo video:** https://youtu.be/XScEmXtBDIQ
 - **Repo:** https://github.com/rushown/tollgate
 - **Team / in-person in Seoul Dec 5:** …
