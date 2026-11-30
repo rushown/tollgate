@@ -7,9 +7,10 @@ out-spent, out-tricked or prompt-injected.
 
 | | |
 |---|---|
-| **Demo video** | https://youtu.be/olgaSwmH0sk (3:49, narrated, captions) |
+| **Demo video** | https://youtu.be/olgaSwmH0sk (narrated, captions) |
 | **HSK Chain mainnet** | `AgentSpendPolicy` at [`0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05`](https://hsk.blockscout.com/address/0x0716c086Fa2fddE8B4D4B1aDb9A7cb24d7eD6b05) (chain 177) |
-| **Example mainnet payment tx** | <tx link, or delete this row if there isn't one> |
+| **Live HSP payment (QA rail, Base Sepolia)** | [`0xdc62…0509`](https://sepolia.basescan.org/tx/0xdc6246628ec1bd81bc3fefccf9878def9d22be78d919b101964d7933ce960509): 0.05 USDC settled through the official HSP Agentic Payment server |
+| **Policy spend recorded on HSK mainnet** | [`0x4082…2004`](https://hashkey.blockscout.com/tx/0x408276f64860588ef353438d974bd273864fc6b023ee335c60a7bf3d5e8d2004) (block 30847160) |
 | **Security** | [SECURITY.md](SECURITY.md): 13 threats mapped to defences, 66 automated tests incl. fuzz |
 
 ## What it does
@@ -37,7 +38,7 @@ out-spent, out-tricked or prompt-injected.
 | Code and tests | `npm run check` green: typecheck, 56 TypeScript + 10 Foundry tests (incl. fuzz), 0 vulnerabilities |
 | Policy contract | **Deployed on HSK Chain mainnet** (address above); also on HSK testnet |
 | Full payment flow | **Rehearsed end to end** (`npm run rehearse`) with the real buyer and seller code against an HSP stand-in on anvil forks of Base Sepolia and HSK testnet |
-| Live HSP Gateway | The client follows the official HashKey docs. The HSP server is IP-allowlisted; live calls are <pending allowlisting of our server / working, see docs/LIVE_RUNS.md> |
+| Live HSP Gateway | The client follows the official HashKey docs. The HSP server is IP-allowlisted; **allowlisted and working**: first live payment on Nov 30, see docs/LIVE_RUNS.md |
 | Demo video | The dashboard portion is recorded on the rehearsal stack (forked chains); the narration says so |
 
 What is and isn't confirmed about HSP is in [docs/HSP_NOTES.md](docs/HSP_NOTES.md).

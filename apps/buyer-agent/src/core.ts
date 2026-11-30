@@ -177,7 +177,7 @@ export function createBuyer(cfg: BuyerConfig) {
     const paid = await fetchJson(url, { "x-payment-id": rec.paymentId, "x-terms-id": t.termsId });
     if (paid.status !== 200) throw new Error(`seller rejected payment: ${paid.body?.error}`);
     st.update((s) => { s.purchases.push({ at: new Date().toISOString(), resource, amount: human(BigInt(t.amount)), paymentId: rec.paymentId, txHash: rec.txHash, recordTx }); });
-    await emit({ kind: "delivered", agent: AGENT, resource });
+    await emit({ kind: "delivered", agent: AGENT, resource, recordTx });
     return { ...paid.body, explorer: rec.txHash && cfg.HSP_MODE !== "mock" ? explorerTx(cfg.PAY_CHAIN_ID, rec.txHash) : undefined, policyTx: recordTx ? explorerTx(cfg.HSK_CHAIN_ID, recordTx) : undefined };
   }
 

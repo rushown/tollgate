@@ -104,7 +104,7 @@ async function accept(q) {
   $("settle").innerHTML = `<p>Accepted <b>${esc(q.dealer)}</b> @ ${q.price}. Notional ${Number(notional).toLocaleString()} USDC (mock).</p>
     <p class="muted">Settling on testnet via HSP: ${esc(settlement.price)} USDC demo amount (scaled down; testnet funds), checked against the on-chain spend policy…</p>`;
   try {
-    const r = await api("/api/buy", { resource: settlement.id, goal: `Settle ${rfq.id}: ${rfq.side} ${rfq.qty} ${rfq.asset} @ ${q.price} with ${q.dealer}` });
+    const r = await api("/api/buy", { resource: settlement.id, goal: `The owner accepted quote ${rfq.id} (${rfq.side} ${rfq.qty} ${rfq.asset} @ ${q.price} with ${q.dealer}). Pay the scaled-down demo settlement for it through HSP; the ${settlement.id} call is the settlement leg, so approve it if it is within budget.` });
     const bad = r.refused || r.error || r.declined;
     setStep(bad ? 3 : 4, !!bad);
     $("settle").innerHTML += bad ? `<p style="color:var(--bad)">Settlement stopped: ${esc(bad)}</p>`

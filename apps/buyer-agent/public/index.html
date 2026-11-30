@@ -197,6 +197,7 @@ const txUrl = (chain, h) => EXPLORERS[chain] ? `${EXPLORERS[chain]}/tx/${h}` : n
 
 async function refresh() {
   try { status = await api("/api/status"); } catch { return; }
+  for (const c of cards) render(c);
   const live = status.hsp !== "mock";
   const b = [`<span class="badge ${live ? "ok" : "gold"}">HSP ${status.hsp === "agentic" ? "Agentic Payment" : status.hsp}</span>`,
     `<span class="badge">policy · ${esc(CHAIN_NAMES[status.chainId] ?? "chain " + status.chainId)}</span>`];
@@ -235,10 +236,12 @@ async function buy(resource, el) {
 // ---- purchases: one card per buyer request, built from the event stream ----
 const STEPS = [["terms", "402 quote"], ["policy", "Rules"], ["decision", "AI check"], ["mandate", "HSP mandate"], ["settled", "Settled"], ["delivered", "Delivered"]];
 let current = null;
+const cards = [];
 function newCard(e) {
   $("empty")?.remove();
   const el = document.createElement("div"); el.className = "tx run";
-  const c = { el, resource: e.resource, at: e.ts, done: new Set(), failed: null, why: "", amount: null, payTo: null, tx: null, payment: null };
+  const c = { el, resource: e.resource, at: e.ts, done: new Set(), failed: null, why: "", amount: null, payTo: null, tx: null, payment: null, recordTx: null };
+  cards.push(c);
   $("flow").prepend(el); return c;
 }
 function render(c) {
@@ -251,6 +254,7 @@ function render(c) {
   }).join("");
   const links = [];
   if (c.tx) { const u = status && status.hsp !== "mock" && txUrl(status.payChainId ?? status.chainId, c.tx); links.push(u ? `<a href="${esc(u)}" target="_blank" rel="noopener">USDC transfer ↗</a>` : `<span class="mono">tx ${esc(c.tx.slice(0, 14))}… (simulated)</span>`); }
+  if (c.recordTx) { const u = txUrl(status?.chainId, c.recordTx); if (u) links.push(`<a href="${esc(u)}" target="_blank" rel="noopener">Policy record on ${esc(CHAIN_NAMES[status.chainId] ?? "HSK Chain")} ↗</a>`); }
   if (c.payTo) links.push(`<span class="mono">pay to ${esc(c.payTo.slice(0, 8))}…${esc(c.payTo.slice(-4))}</span>`);
   c.el.innerHTML = `<div class="txtop"><b>${esc(c.resource)}</b>${c.amount ? `<span class="amt">${usd(c.amount)} USDC</span>` : ""}<span class="verdict ${state}">${verdict}</span><time>${esc(new Date(c.at).toLocaleTimeString())}</time></div>
     <div class="steps">${steps}</div>
@@ -266,7 +270,7 @@ function onBuyerEvent(e) {
     case "decision": if (e.buy) { c.done.add("decision"); c.why = `AI: ${esc(e.rationale)}`; } else { c.failed = "decision"; c.why = `<b>AI declined:</b> ${esc(e.rationale)}`; } break;
     case "mandate": c.done.add("mandate"); break;
     case "settled": c.done.add("settled"); c.tx = e.txHash; c.payment = e.paymentId; break;
-    case "delivered": c.done.add("delivered"); if (!c.why || c.why.startsWith("AI: rules")) c.why = "Data delivered to the buyer agent."; break;
+    case "delivered": c.done.add("delivered"); c.recordTx = e.recordTx ?? null; if (!c.why || c.why.startsWith("AI: rules")) c.why = "Data delivered to the buyer agent."; break;
     case "error": { const k = STEPS.find(([x]) => !c.done.has(x))?.[0] ?? "delivered"; c.failed = k; c.why = `<b>Stopped:</b> ${esc(e.message)}`; break; }
   }
   render(c);

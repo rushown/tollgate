@@ -9,7 +9,7 @@ export type AgentEvent =
   | { kind: "decision"; agent: string; buy: boolean; rationale: string }
   | { kind: "mandate"; agent: string; mandateId: string }
   | { kind: "settled"; agent: string; paymentId: string; txHash?: string }
-  | { kind: "delivered"; agent: string; resource: string }
+  | { kind: "delivered"; agent: string; resource: string; recordTx?: string }
   | { kind: "error"; agent: string; message: string };
 
 const LOG = process.env.EVENT_LOG ?? "data/events.jsonl";

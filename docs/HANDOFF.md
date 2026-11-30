@@ -1,4 +1,6 @@
-# Runbook: what's left (updated Nov 28, 2026)
+# Runbook: what's left (updated Nov 30, 2026)
+
+> **Nov 30: Steps 1-4 are DONE.** HashKey allowlisted the VPS IP; `npm run go-live` made a live HSP payment and recorded it on the HSK mainnet policy (docs/LIVE_RUNS.md). Remaining: Step 5 (submit). The sections below are kept as a runbook for repeating it.
 
 Deadline **Dec 3, 2026 13:00 KST** (09:30 IST). Submit by Dec 2. Demo Day Dec 5, Seoul.
 
@@ -8,10 +10,10 @@ Deadline **Dec 3, 2026 13:00 KST** (09:30 IST). Submit by Dec 2. Demo Day Dec 5,
 |---|---|
 | Code, tests | `npm run check` green: typecheck, 56 TS + 10 Foundry tests (incl. fuzz), 0 vulns. `scripts/smoke.sh`: all attacks refused |
 | Full payment flow | **Rehearsed end to end** (`npm run rehearse`): real buyer + seller code, HSP stand-in, anvil forks of Base Sepolia + HSK testnet. USDC moves, on-chain check, recordSpend, data delivered, replay refused |
-| HSP access | Calls leave from the VPS **162.35.99.74** (SSH tunnel). **Waiting for HashKey to allowlist it** (403 until then) |
+| HSP access | Calls leave from the VPS **162.35.99.74** (SSH tunnel). **Allowlisted, working** (live payment Nov 30) |
 | Policy contract | HSK testnet `0x0f28C2116e2df76f017C9319752D1C2F10b18aC7`. Mainnet deploy tested on a fork (same address there) |
 | Funds | Buyer: 20 USDC Base Sepolia, 0.1 HSK testnet. Mainnet: nothing yet |
-| Claude | `ANTHROPIC_API_KEY` not set (rules mode). **Required for mainnet** (config refuses `DECIDER=rules` there) |
+| Claude | `ANTHROPIC_API_KEY` set in `.env` (required for mainnet; rotate after the hackathon) |
 
 ## Step 1: get allowlisted (you)
 
