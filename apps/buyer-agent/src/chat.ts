@@ -8,7 +8,7 @@ import type { Buyer } from "./core.js";
  * Uses a host-side Messages API loop because the tools touch a local wallet.
  */
 const client = new Anthropic();
-const MODEL = "claude-opus-5-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5"; // Sonnet keeps token cost low; override with ANTHROPIC_MODEL
 
 const tools: Anthropic.Tool[] = [
   { name: "get_status", description: "Wallet, network, today's spend, current limits, paused flag, and recent purchases.", input_schema: { type: "object", properties: {}, additionalProperties: false }, strict: true },
@@ -39,7 +39,7 @@ export async function chat(buyer: Buyer, seller: string, history: Anthropic.Mess
 
   for (let turn = 0; turn < 8; turn++) {
     const response = await client.messages.create({
-      model: MODEL, max_tokens: 4000, system: SYSTEM, tools, messages,
+      model: MODEL, max_tokens: 2000, system: SYSTEM, tools, messages,
       output_config: { effort: "medium" },
     });
     messages.push({ role: "assistant", content: response.content });

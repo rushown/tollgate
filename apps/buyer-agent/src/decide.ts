@@ -18,8 +18,8 @@ const client = new Anthropic();
 export async function decide(goal: string, quote: { resource: string; description: string; priceHuman: string; budgetLeftHuman: string }): Promise<Decision> {
   try {
     const res = await client.messages.parse({
-      model: "claude-opus-5-5",
-      max_tokens: 2000,
+      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+      max_tokens: 600,
       output_config: { effort: "low", format: zodOutputFormat(Decision) },
       system:
         "You are a purchasing agent with a strict budget. Decide whether buying the quoted data " +
